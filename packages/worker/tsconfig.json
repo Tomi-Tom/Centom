@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["@cloudflare/workers-types", "vitest/globals"],
+    "lib": ["ES2022"],
+    "paths": {
+      "@centom/engine": ["../engine/src/index.ts"],
+      "@centom/engine/mots": ["../engine/src/mots.ts"],
+      "@centom/server": ["../server/src/lib.ts"]
+    }
+  },
+  "include": ["src"]
+}
