@@ -54,7 +54,7 @@ const PERSONNES = new Set(
 );
 const DELICES = /^(cuisine|patisserie|chocolat|cafe|epices|petit-dejeuner|fromages|barbecue|street-food|desserts|glaces)/;
 
-const lies = (id: string, nom: string, genre: Genre): ThemeRange[] => AXES[genre].map(([bas, haut], i) => ({ id: `${id}.${i}`, titre: nom, bas, haut, rayons: [id] }));
+const lies = (id: string, nom: string, genre: Genre): ThemeRange[] => AXES[genre].map(([quoi, bas, haut], i) => ({ id: `${id}.${i}`, titre: `${nom} : ${quoi}`, bas, haut, rayons: [id] }));
 
 export const ETAGERES: readonly Etagere[] = UNIVERS_BRUTS.map(([rayon, nom, themes]) => ({
   id: rayon,
