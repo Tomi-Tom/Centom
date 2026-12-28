@@ -102,7 +102,7 @@ describe('entrer', () => {
 });
 
 describe('des parties entières, sans fuite', () => {
-  for (const [combien, o] of [[2, {}], [5, { reponses: 'mots' }], [6, { pose: 'tour' }], [10, {}]] as const)
+  for (const [combien, o] of [[2, {}], [5, { reponses: 'mots' }], [6, {}], [10, {}]] as const)
     it(`${combien} joueurs ${JSON.stringify(o)} : aucun nombre d’un autre avant l’heure`, () => {
       const r = asseoir(combien, { ...o, vies: 8, manches: 3 }, neuf(combien * 13));
       r.hote.dire({ t: 'commencer' });
@@ -116,7 +116,7 @@ describe('des parties entières, sans fuite', () => {
         if (p.phase === 'ecriture') {
           const v = p.manche.tour[0] ?? p.manche.linge.find((x) => x.de === a.vue.moi && x.texte === null)!.id;
           a.jouer({ t: 'ecrire', v, texte: a.partie.moi!.linge.find((x) => x.id === v)!.mots[0] });
-        } else a.jouer(p.phase === 'pose' ? { t: 'poser' } : { t: 'accord', oui: true });
+        } else a.jouer({ t: 'voter', avant: null });
         expect(a.erreur).toBeNull();
       }
       expect(partie(r.s).phase).toBe('fin');
@@ -136,42 +136,44 @@ describe('des parties entières, sans fuite', () => {
     });
 });
 
-describe('ranger à plusieurs', () => {
-  it('chaque vêtement n’a qu’une main ; tout le monde voit qui tient quoi', () => {
-    const { tels } = etendre(lancer(4, { parPersonne: 1 }));
-    const [a, b, c] = tels as [Tel, Tel, Tel];
-    const fil = a.partie.fil;
-    a.dire({ t: 'prendre', v: fil[0] });
-    expect(c.vue.tenues).toEqual([{ v: fil[0], de: a.vue.moi }]);
-    b.jouer({ t: 'deplacer', v: fil[0], avant: null });
-    expect(b.erreur).toBe('tenu');
-    expect(b.partie.fil).toEqual(fil);
-    // Deux personnes, deux vêtements, en même temps.
-    b.jouer({ t: 'deplacer', v: fil[1], avant: null });
-    a.jouer({ t: 'deplacer', v: fil[0], avant: null });
-    expect(c.partie.fil).toEqual([fil[2], fil[3], fil[1], fil[0]]);
-    expect(c.vue.tenues).toHaveLength(2);
-    a.dire({ t: 'lacher' });
-    expect(c.vue.tenues).toEqual([{ v: fil[1], de: b.vue.moi }]);
-    b.couper();
-    expect(c.vue.tenues).toEqual([]);
-  });
-  it('attraper retire son accord ; un linge oublié en main revient à tous', () => {
-    const { tels, s } = etendre(lancer(3, { parPersonne: 1 }));
-    const [a, b, c] = tels as [Tel, Tel, Tel];
-    a.jouer({ t: 'accord', oui: true });
-    expect(c.partie.attendus).toEqual([b.vue.moi, c.vue.moi]);
-    a.dire({ t: 'prendre', v: a.partie.fil[0] });
-    expect(c.partie.attendus).toHaveLength(3);
-    b.jouer({ t: 'accord', oui: true });
-    c.jouer({ t: 'accord', oui: true });
-    expect(partie(s).phase).toBe('rangement');
+describe('voter la place en direct', () => {
+  it('chacun vise le linge en attente, vote sa place, la majorité l’emporte', () => {
+    const r = lancer(4, { parPersonne: 1 });
+    r.tels[0]!.ecrire();
+    r.tels[1]!.ecrire();
+    const fil = r.tels[0]!.partie.fil;
+    const v = fil[1]!;
+    // Plusieurs peuvent viser le même linge en même temps.
+    r.tels[0]!.dire({ t: 'prendre', v });
+    r.tels[2]!.dire({ t: 'prendre', v });
+    expect(r.tels[3]!.vue.tenues).toHaveLength(2);
+    r.tels[0]!.jouer({ t: 'voter', avant: fil[0] });
+    r.tels[2]!.jouer({ t: 'voter', avant: null });
+    r.tels[3]!.jouer({ t: 'voter', avant: fil[0] });
+    // Deux voix pour la même place : elle gagne, et le vote clos efface les tenues.
+    expect(r.tels[3]!.partie.fil[0]).toBe(v);
+    expect(r.tels[3]!.vue.tenues).toEqual([]);
+    // Un linge oublié en visée revient à tous.
+    r.tels[2]!.ecrire();
+    r.tels[1]!.dire({ t: 'prendre', v: r.tels[0]!.partie.fil.at(-1) });
+    expect(r.tels[2]!.vue.tenues).toHaveLength(1);
     t += TENUE_MS + 1;
-    s.tic();
-    expect(b.vue.tenues).toEqual([]);
-    a.jouer({ t: 'accord', oui: true });
-    expect(b.partie.bilan).not.toBeNull();
+    r.s.tic();
+    expect(r.tels[2]!.vue.tenues).toEqual([]);
   });
+  it('vote à un seul votant : sa voix suffit ; voter au mauvais moment est refusé', () => {
+    const r = lancer(2, { parPersonne: 1 });
+    r.tels[0]!.ecrire();
+    r.tels[1]!.ecrire();
+    expect(r.tels[0]!.partie.fil).toHaveLength(2);
+    expect(r.tels[0]!.jouer({ t: 'voter', avant: null }).erreur).toBeNull();
+    expect(partie(r.s).phase).toBe('bilan');
+    const s2 = lancer(3);
+    expect(s2.tels[0]!.jouer({ t: 'voter', avant: null }).erreur).toBe('moteur');
+  });
+});
+
+describe('le thème qui change', () => {
   it('à la moitié des voix, un autre thème arrive', () => {
     const { tels, s } = lancer(4);
     const avant = partie(s).manche.theme.id;
@@ -197,18 +199,32 @@ describe('le réseau', () => {
     expect(encore.vue.moi).toBe(tels[1]!.vue.moi);
     expect(new Tel(s).dire({ t: 'entrer', jeton: 'faux' }).erreur).toBe('jeton-inconnu');
   });
-  it('un absent ne bloque rien : son linge est retiré, son accord est donné, et la main passe', () => {
+  /** Fait avancer la manche avec les gens présents : chacun écrit à son tour, et vote. */
+  const rouler = (s: Salon, tels: Tel[], garde = 60): void => {
+    for (let i = 0; i < garde; i++) {
+      const p = partie(s);
+      if (p.phase === 'bilan' || p.phase === 'fin') return;
+      const id = attendus(p)[0];
+      if (id === undefined) return;
+      const x = tels.find((x) => x.vue.moi === id);
+      if (p.phase === 'vote') {
+        if (x) x.jouer({ t: 'voter', avant: null });
+        else s.tic();
+      } else if (x) x.ecrire();
+      else s.tic();
+    }
+  };
+  it('un absent ne bloque rien : son linge est retiré, et la main passe', () => {
     const { s, tels } = lancer(4, { parPersonne: 1 });
     tels[0]!.couper();
-    for (const x of tels.slice(1)) x.ecrire();
+    rouler(s, tels.slice(1));
     expect(partie(s).phase).toBe('ecriture');
     t += ABSENCE_MS;
     s.tic();
     expect(tels[1]!.vue.hote).toBe(tels[1]!.vue.moi);
-    expect([partie(s).phase, partie(s).manche.linge.length]).toEqual(['rangement', 3]);
-    for (const x of tels.slice(1)) x.jouer({ t: 'accord', oui: true });
-    s.tic();
+    rouler(s, tels.slice(1));
     expect(partie(s).phase).toBe('bilan');
+    expect(partie(s).manche.linge.some((v) => v.de === 1)).toBe(false);
   });
   it('le meneur peut passer, mais pas tout de suite ; le temps écoulé laisse le linge blanc', () => {
     const { s, tels, hote } = lancer(3, { parPersonne: 1 });
@@ -219,16 +235,17 @@ describe('le réseau', () => {
     s.tic();
     expect(hote.vue.peutPasser).toBe(true);
     hote.dire({ t: 'passer' });
-    expect(partie(s).phase).toBe('rangement');
-    expect(partie(s).manche.linge.map((v) => v.texte)).toContain('');
+    expect(partie(s).phase).toBe('ecriture');
+    expect(partie(s).manche.linge.map((v) => v.texte)).toContain(null);
     const vif = lancer(3, { temps: 'vif', parPersonne: 1 });
     expect(vif.hote.vue.reste).toBe(40_000);
-    t += 41_000;
-    vif.s.tic();
-    expect(partie(vif.s).phase).toBe('rangement');
-    t += 76_000;
-    vif.s.tic();
+    rouler(vif.s, vif.tels, 1);
+    for (let i = 0; i < 20 && partie(vif.s).phase !== 'bilan'; i++) {
+      t += 41_000;
+      vif.s.tic();
+    }
     expect(partie(vif.s).phase).toBe('bilan');
+    expect(partie(vif.s).manche.linge.map((v) => v.texte)).toContain('');
     expect(vif.hote.vue.reste).toBeNull();
   });
   it('partir en pleine manche ; à un seul, la partie s’arrête ; un arrivant joue à la suivante', () => {
@@ -238,8 +255,10 @@ describe('le réseau', () => {
     expect(zed.jouer({ t: 'envie', oui: true }).erreur).toBe('moteur');
     tels[2]!.dire({ t: 'partir' });
     expect(partie(s).manche.linge.some((v) => v.de === 3)).toBe(false);
-    for (const x of tels.slice(0, 2)) x.ecrire();
-    for (const x of tels.slice(0, 2)) x.jouer({ t: 'accord', oui: true });
+    tels[0]!.ecrire();
+    tels[1]!.ecrire();
+    rouler(s, tels.slice(0, 2));
+    expect(partie(s).phase).toBe('bilan');
     tels[0]!.dire({ t: 'commencer' });
     expect(zed.partie.moi).not.toBeNull();
     zed.dire({ t: 'partir' });
@@ -259,7 +278,7 @@ describe('les messages tordus', () => {
     const { s, tels } = etendre(lancer(3));
     const avant = JSON.stringify(partie(s));
     const muet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    for (const m of [null, 4, [], {}, { t: 'x' }, { t: 'jouer' }, { t: 'prendre', v: 'a' }, { t: 'prendre', v: 99 }, { t: 'jouer', action: { t: 'ecrire', v: 0, texte: 'x'.repeat(500) } }, { t: 'jouer', action: { t: 'deplacer', v: 1.5, avant: null } }, { t: 'jouer', action: { t: 'accord', oui: 'oui' } }, { t: 'jouer', action: { t: 'deplacer', v: 0 } }]) {
+    for (const m of [null, 4, [], {}, { t: 'x' }, { t: 'jouer' }, { t: 'prendre', v: 'a' }, { t: 'prendre', v: 99 }, { t: 'jouer', action: { t: 'ecrire', v: 0, texte: 'x'.repeat(500) } }, { t: 'jouer', action: { t: 'voter', avant: 1.5 } }, { t: 'jouer', action: { t: 'voter', avant: 'a' } }, { t: 'jouer', action: { t: 'poser' } }]) {
       tels[1]!.dire(m);
       expect(tels[1]!.erreur, JSON.stringify(m)).not.toBeNull();
     }

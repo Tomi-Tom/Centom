@@ -30,8 +30,6 @@ export interface JeuProps {
   tenues?: readonly Tenue[];
   surPrendre?: (v: number) => void;
   surLacher?: () => void;
-  /** Un seul appareil : toute la table est d'accord d'un coup. */
-  surTousDaccord?: () => void;
   /** Un seul appareil : le thème change tout de suite. */
   surAutreTheme?: () => void;
   /** Un seul appareil : l'étiquette de n'importe qui, à maintenir. */
@@ -53,7 +51,7 @@ export interface JeuProps {
 }
 
 const RIEN: readonly Tenue[] = [];
-/** Après avoir posé un linge, le temps pendant lequel « d'accord » ne répond pas au doigt. */
+/** Après avoir lâché un linge, le temps pendant lequel un bouton ne répond pas au doigt. */
 const REPOS = 700;
 
 export function Jeu(props: JeuProps) {
@@ -70,7 +68,7 @@ export function Jeu(props: JeuProps) {
   // ─── On se passe l'appareil : rien ne s'ouvre avant que la bonne personne l'ait ───
   const passage = `${vue.manche}|${moi}|${vue.courant ?? ''}`;
   const [pris, setPris] = useState('');
-  const garde = partage && phase === 'ecriture' && pris !== passage;
+  const garde = partage && (phase === 'ecriture' || phase === 'vote') && pris !== passage;
 
   // ─── Ce que j'écris ───
   const [retouche, setRetouche] = useState<number | null>(null);
@@ -93,39 +91,45 @@ export function Jeu(props: JeuProps) {
     const t = window.setTimeout(() => setLocal(null), 1500);
     return () => window.clearTimeout(t);
   }, [local, vue.fil]);
-  const rangeable = phase === 'rangement' && moi !== null;
+  // Un autre linge attend, ou l'appareil a changé de main : l'aperçu ne doit plus se voir.
+  useEffect(() => setLocal(null), [vue.courant, pris]);
   useEffect(() => {
     if (main === null) return;
     const la = tenues.find((t) => t.v === main);
     if (la && la.de === moi) confirme.current = main;
     // Pris par un autre une seconde plus tôt, ou gardé trop longtemps sans bouger : on lâche.
     else if (!partage && (la || confirme.current === main)) lacherIci();
-    if ((phase !== 'rangement' && phase !== 'pose') || !vue.fil.includes(main)) lacherIci();
+    if (phase !== 'vote' || !vue.fil.includes(main)) lacherIci();
   }, [tenues, main, moi, partage, phase, vue.fil]);
   const lacherIci = () => {
     confirme.current = null;
     setMain(null);
     setGlisse(false);
   };
-  const mobile = useCallback((v: number) => !bloque && ((phase === 'rangement' && moi !== null) || (phase === 'pose' && vue.courant === v && monTour)), [bloque, phase, moi, vue.courant, monTour]);
+  const mobile = useCallback((v: number) => !bloque && phase === 'vote' && vue.courant === v && monTour, [bloque, phase, vue.courant, monTour]);
   const { surPrendre: prevenir, surLacher: prevenirLacher } = props;
+  /** La place que je propose, envoyée seulement quand je lâche le linge. */
+  const choix = useRef<{ v: number; avant: number | null } | null>(null);
   const prendre = useCallback(
     (v: number, g: boolean) => {
       if (!mobile(v)) return false;
       confirme.current = null;
       setMain(v);
       setGlisse(g);
+      const i = vue.fil.indexOf(v);
+      choix.current = { v, avant: vue.fil[i + 1] ?? null };
       prevenir?.(v);
       return true;
     },
-    [mobile, prevenir],
+    [mobile, prevenir, vue.fil],
   );
+  /** Chaque geste ne fait que montrer la place ; lâcher le linge, c'est voter pour elle. */
   const deplacer = useCallback(
     (v: number, avant: number | null) => {
       setLocal({ v, avant });
-      jouer({ t: 'deplacer', v, avant });
+      choix.current = { v, avant };
     },
-    [jouer],
+    [],
   );
   /** Le linge vient d'être posé : le doigt est encore là, on ne valide rien par mégarde. */
   const [frais, setFrais] = useState(0);
@@ -135,10 +139,14 @@ export function Jeu(props: JeuProps) {
     return () => window.clearTimeout(t);
   }, [frais]);
   const lacher = useCallback(() => {
+    const c = choix.current;
+    console.log('DBG lacher', JSON.stringify(c), 'phase', phase);
+    choix.current = null;
+    if (c && phase === 'vote') jouer({ t: 'voter', avant: c.avant });
     lacherIci();
     setFrais(Date.now());
     prevenirLacher?.();
-  }, [prevenirLacher]);
+  }, [phase, jouer, prevenirLacher]);
   const decaler = (pas: number) => {
     if (main === null) return;
     const reste = fil.filter((x) => x !== main);
@@ -173,7 +181,7 @@ export function Jeu(props: JeuProps) {
   const annonce = useRef('');
   useEffect(() => {
     const a = `${vue.manche}|${vue.courant ?? phase}`;
-    if (partage || !monTour || (phase !== 'ecriture' && phase !== 'rangement') || annonce.current === a) return;
+    if (partage || !monTour || (phase !== 'ecriture' && phase !== 'vote') || annonce.current === a) return;
     annonce.current = a;
     sons.toi();
     vibrer([30, 50, 30]);
@@ -182,16 +190,11 @@ export function Jeu(props: JeuProps) {
   const [memoire, setMemoire] = useState(false);
   useEffect(() => setMemoire(false), [phase, passage]);
 
-  const daccord = () => {
-    if (partage) props.surTousDaccord?.();
-    else jouer({ t: 'accord', oui: monTour });
-    sons.pincer();
-  };
   const passer = () => setPris(passage);
   let entree: (() => void) | null = null;
   if (garde) entree = passer;
   else if (bilan) entree = !scene.fini ? scene.avancer : props.hote ? props.surSuite : null;
-  useRaccourcis(clavier && !bloque, { Enter: entree, d: rangeable && main === null ? daccord : phase === 'pose' && monTour && main === null ? () => jouer({ t: 'poser' }) : null }, `${horloge}|${scene.vus}|${scene.fini}`);
+  useRaccourcis(clavier && !bloque, { Enter: entree, d: phase === 'vote' && monTour && main === null ? () => jouer({ t: 'voter', avant: null }) : null }, `${horloge}|${scene.vus}|${scene.fini}`);
 
   // ─── Les voisins ───
   const joueurs = vue.joueurs.filter((j) => !j.parti || vue.participants.includes(j.id));
@@ -200,11 +203,14 @@ export function Jeu(props: JeuProps) {
     if (parti) return { etat: 'parti', note: 'parti' };
     if (props.absents?.includes(id)) return { etat: 'parti', note: 'absent' };
     if (!vue.participants.includes(id)) return { etat: 'attend', note: 'à la prochaine' };
-    if (tenues.some((t) => t.de === id)) return { etat: 'range', note: 'range' };
+    if (tenues.some((t) => t.de === id)) return { etat: 'range', note: 'vise une place' };
     const attendu = vue.attendus.includes(id);
-    if (phase === 'pose') return attendu ? { etat: 'range', note: 'étend son linge' } : { etat: 'attend', note: '' };
-    // Autour d'un seul écran, on range et on se met d'accord à voix haute.
-    if (phase === 'rangement') return partage ? { etat: 'attend', note: '' } : attendu ? { etat: 'pense', note: 'réfléchit' } : { etat: 'pret', note: 'd’accord' };
+    const propose = vue.courant !== null && vue.linge.find((x) => x.id === vue.courant)?.de === id;
+    if (phase === 'vote') {
+      if (propose) return { etat: 'range', note: 'a proposé' };
+      if (vue.votes.includes(id)) return { etat: 'pret', note: 'a voté' };
+      return attendu ? { etat: 'pense', note: 'choisit une place' } : { etat: 'attend', note: '' };
+    }
     if (phase !== 'ecriture') return { etat: 'attend', note: '' };
     if (attendu) return partage && id !== moi ? { etat: 'attend', note: 'attend son tour' } : vue.lus.includes(id) ? { etat: 'pense', note: 'a lu, réfléchit' } : { etat: 'lit', note: 'n’a pas lu' };
     return vue.linge.some((v) => v.de === id && !v.ecrit) ? { etat: 'attend', note: 'attend son tour' } : { etat: 'pret', note: 'a écrit' };
@@ -223,25 +229,21 @@ export function Jeu(props: JeuProps) {
   const rang = aEcrire && nb > 1 && vue.courant === null ? vue.moi!.linge.indexOf(aEcrire) + 1 : 0;
   const serre = vue.tirage === 'serre' ? `Nombres serrés : tous entre ${vue.bornes[0]} et ${vue.bornes[1]}.` : null;
   const manche = `Manche ${vue.manche} sur ${vue.options.manches}`;
-  const surFil = (phase === 'rangement' || phase === 'pose' || phase === 'bilan') && !garde;
+  const surFil = (phase === 'vote' || phase === 'bilan') && !garde;
   const dernierVu = bilan && scene.vus > 0 ? vue.linge.find((l) => l.id === vue.fil[scene.vus - 1]) : null;
   const tombe = scene.tombes.length ? vue.linge.find((l) => l.id === scene.tombes.at(-1)) : null;
 
   // ─── Que dire ───
-  const prisEnMain = (v: number) => {
-    const l = vue.linge.find((x) => x.id === v);
-    return l ? `« ${l.texte || 'Rien d’écrit'} » ${de(nommer(l.de))} : touche sa nouvelle place.` : '';
-  };
   let dit: string;
   let detail: string | null = null;
   if (garde) dit = vue.linge.some((v) => v.ecrit) ? `Passe à ${nommer(moi!)}.` : `${manche}. ${nommer(moi!)} commence.`;
   else if (aEcrire) dit = vue.options.reponses === 'mots' ? 'Quel mot est à la hauteur de ton nombre ?' : 'Un exemple à la hauteur de ton nombre, sans dire de chiffre.';
   else if (phase === 'ecriture') dit = `On attend ${vue.attendus.length > 3 ? `encore ${vue.attendus.length} personnes` : nomsDe(vue, vue.attendus)}.`;
-  else if (phase === 'pose') {
+  else if (phase === 'vote') {
     const v = vue.linge.find((x) => x.id === vue.courant);
-    dit = monTour ? `Étends « ${v?.texte ?? ''} » à sa place.` : `${nommer(vue.attendus[0]!)} étend « ${v?.texte ?? ''} ».`;
-  } else if (phase === 'rangement') dit = main !== null && !glisse ? prisEnMain(main) : partage ? 'Rangez du plus petit au plus grand.' : monTour ? 'Rangez ensemble, du plus petit au plus grand.' : `D’accord ! On attend ${vue.attendus.length > 2 ? `encore ${vue.attendus.length} personnes` : nomsDe(vue, vue.attendus)}.`;
-  else if (bilan && scene.fini) {
+    const voix = `${vue.votes.length} sur ${Math.max(1, vue.participants.length - 1)}`;
+    dit = monTour ? `Où va « ${v?.texte ?? ''} » ? Glisse-le à sa place.` : garde ? '' : `On vote la place de « ${v?.texte ?? ''} » : ${voix} voix.`;
+  } else if (bilan && scene.fini) {
     dit = parfait ? 'Fil parfait !' : bilan.perdues === 0 ? `${pluriel(bilan.fautes.length, 'faute')}.` : bilan.fautes.length === 1 ? 'Une pince a sauté.' : `${bilan.fautes.length} pinces ont sauté.`;
     detail = parfait ? (bilan.regagnee ? 'Une pince perdue revient.' : 'Tout le linge est à sa place.') : vue.vies === 0 ? 'Il n’en reste plus une seule.' : `Il en reste ${vue.vies}.`;
   } else if (tombe && dernierVu && scene.tombes.length > 0 && vue.bilan!.fautes.some((f) => f.v === tombe.id && f.rang === scene.vus - 1)) dit = `« ${tombe.texte || 'Rien d’écrit'} » n’était pas à sa place.`;
@@ -364,7 +366,7 @@ export function Jeu(props: JeuProps) {
                 <Fleche /> Plus petit
               </Bouton>
               <Bouton t={tissuDe(vue.linge.find((l) => l.id === main)?.de ?? 0)} onClick={lacher}>
-                Lâcher
+                Voter ici
               </Bouton>
               <Bouton genre="ruban" disabled={fil.indexOf(main) === fil.length - 1} onClick={() => decaler(1)} aria-label="Un cran vers le plus grand">
                 Plus grand <Fleche droite />
@@ -372,21 +374,7 @@ export function Jeu(props: JeuProps) {
             </div>
           ) : (
             <>
-              {phase === 'pose' &&
-                (monTour ? (
-                  <>
-                    {partage ? <Etiquette linge={vue.moi!.linge.filter((v) => v.id === vue.courant)} titre="Mon nombre" petite /> : mesNombres}
-                    <Bouton t={tissuDe(moi!)} disabled={bloque} data-frais={frais || undefined} onClick={() => !frais && jouer({ t: 'poser' })} touche="D">
-                      C’est sa place
-                    </Bouton>
-                  </>
-                ) : (
-                  <>
-                    {mesNombres}
-                    {attenteRien}
-                  </>
-                ))}
-              {phase === 'rangement' && (
+              {phase === 'vote' && (
                 <>
                   {partage ? (
                     <Bouton genre="ruban" onClick={() => setMemoire(true)}>
@@ -395,10 +383,12 @@ export function Jeu(props: JeuProps) {
                   ) : (
                     mesNombres
                   )}
-                  {(partage || moi !== null) && (
-                    <Bouton genre={!partage && !monTour ? 'ruban' : 'tisse'} disabled={bloque} data-frais={frais || undefined} onClick={() => !frais && daccord()} touche="D">
-                      {partage ? 'On est tous d’accord' : monTour ? `D’accord${vue.participants.length > 2 && vue.participants.length > vue.attendus.length ? `, ${vue.participants.length - vue.attendus.length} sur ${vue.participants.length}` : ''}` : 'J’hésite encore'}
+                  {monTour ? (
+                    <Bouton genre="ruban" disabled={bloque} data-frais={frais || undefined} onClick={() => !frais && jouer({ t: 'voter', avant: null })} touche="D">
+                      Le laisser au bout
                     </Bouton>
+                  ) : (
+                    <p className="attente-hote">{typo(`${vue.votes.length} sur ${Math.max(1, vue.participants.length - 1)} voix.`)}</p>
                   )}
                   {attenteRien}
                 </>
@@ -417,7 +407,7 @@ export function Jeu(props: JeuProps) {
                 ))}
             </>
           )}
-          {clavier && phase === 'rangement' && <p className="astuce">{main === null ? 'Glisse le linge, ou choisis-le avec les flèches et Espace.' : 'Les flèches le déplacent, Espace le lâche.'}</p>}
+          {clavier && phase === 'vote' && <p className="astuce">{main === null ? 'Glisse le linge à sa place, ou prends-le avec les flèches et Espace.' : 'Les flèches le déplacent, Espace vote pour cette place.'}</p>}
         </footer>
       )}
       {!surFil && erreur}

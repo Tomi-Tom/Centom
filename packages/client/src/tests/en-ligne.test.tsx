@@ -105,27 +105,27 @@ describe('une page sur un vrai salon', () => {
     expect(JSON.stringify({ ...localStorage })).not.toMatch(/nombre/);
   }, 30_000);
 
-  it('un linge tenu par un autre se voit, et ne se prend pas', async () => {
+  it('un linge en attente se voit, se vise, et sa place se vote', async () => {
     const { salon, autres } = await ouvrir();
     fireEvent.change(document.querySelector('[name=exemple]')!, { target: { value: 'Un hamster' } });
     fireEvent.click(screen.getByRole('button', { name: 'Étendre mon linge' }));
     await passer();
-    autres.forEach((a, i) => act(() => salon.recevoir(a.cx, { t: 'jouer', action: { t: 'ecrire', v: vue(a.recus).moi!.linge[0]!.id, texte: ['Une oie', 'Un requin'][i]! } })));
+    // Karim écrit : son linge attend au bout du fil, Léa et Jeanne votent sa place.
+    const kv = vue(autres[0]!.recus);
+    act(() => salon.recevoir('autre0', { t: 'jouer', action: { t: 'ecrire', v: kv.moi!.linge[0]!.id, texte: 'Une oie' } }));
     await passer();
-    expect(vue(miens()).phase).toBe('rangement');
+    expect(vue(miens()).phase).toBe('vote');
     const v = vue(miens()).fil[1]!;
     act(() => salon.recevoir('autre0', { t: 'prendre', v }));
     await passer();
     const linge = document.querySelector<HTMLElement>(`[data-linge="${v}"]`)!;
     expect(linge).toHaveAttribute('data-tenu');
     expect(linge).toHaveTextContent('Karim');
-    fireEvent.click(linge);
-    expect(linge).toHaveAttribute('aria-pressed', 'false');
-    act(() => salon.recevoir('autre0', { t: 'jouer', action: { t: 'deplacer', v, avant: vue(miens()).fil[0]! } }));
-    act(() => salon.recevoir('autre0', { t: 'lacher' }));
+    // Léa vote « au bout », Jeanne aussi : le linge de Karim reste là, et on passe à son tour.
+    fireEvent.click(screen.getByRole('button', { name: 'Le laisser au bout' }));
+    act(() => salon.recevoir('autre1', { t: 'jouer', action: { t: 'voter', avant: null } }));
     await passer();
-    expect(vue(miens()).fil[0]).toBe(v);
-    fireEvent.click(linge);
-    expect(linge).toHaveAttribute('aria-pressed', 'true');
+    expect(vue(miens()).phase).toBe('ecriture');
+    expect(vue(miens()).fil[1]).toBe(v);
   }, 30_000);
 });

@@ -37,10 +37,19 @@ const ecrire = (texte: string) => {
   fireEvent.change(document.querySelector('[name=exemple]')!, { target: { value: texte } });
   fireEvent.click(screen.getByRole('button', { name: 'Étendre mon linge' }));
 };
-const toutEcrire = () => {
-  for (let i = 0; partie().phase === 'ecriture' && i < 6; i++) {
-    fireEvent.click(screen.getByRole('button', { name: /C’est moi/ }));
-    ecrire(EXEMPLES[i]!);
+const toutJouer = () => {
+  for (let i = 0; i < 20; i++) {
+    const p = partie();
+    if (p.phase !== 'ecriture' && p.phase !== 'vote') return;
+    if (p.phase === 'vote') {
+      // L'appareil passe d'électeur en électeur : chacun laisse le mot au bout du fil.
+      const votant = attendus(p)[0]!;
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`C’est moi, ${nom(p, votant)}`) }));
+      fireEvent.click(screen.getByRole('button', { name: 'Le laisser au bout' }));
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: /C’est moi/ }));
+      ecrire(EXEMPLES[i % EXEMPLES.length]!);
+    }
   }
 };
 
@@ -49,6 +58,13 @@ describe('un seul appareil', () => {
     await commencer();
     const lus: number[] = [];
     for (let i = 0; i < 3; i++) {
+      // Les voix en attente passent d'abord : rien de secret à l'écran.
+      while (partie().phase === 'vote') {
+        const p = partie();
+        const votant = attendus(p)[0]!;
+        fireEvent.click(screen.getByRole('button', { name: new RegExp(`C’est moi, ${nom(p, votant)}`) }));
+        fireEvent.click(screen.getByRole('button', { name: 'Le laisser au bout' }));
+      }
       const p = partie();
       const moi = attendus(p)[0]!;
       // L'écran de passage : rien de la personne d'avant, rien de celle qui arrive.
@@ -63,9 +79,7 @@ describe('un seul appareil', () => {
       ecrire(EXEMPLES[i]!);
     }
     expect(new Set(lus).size).toBe(3);
-    expect(partie().phase).toBe('rangement');
-    // Tout le linge est là, face visible seulement.
-    expect(document.querySelectorAll('.place')).toHaveLength(3);
+    expect(partie().phase).toBe('vote');
     expect(secret()).toBe(0);
   }, 30_000);
 
@@ -101,29 +115,32 @@ describe('un seul appareil', () => {
     expect(partie().manche.linge.filter((l) => l.texte)).toHaveLength(1);
   }, 30_000);
 
-  it('on range aux flèches et en touchant une place ; bien rangé, aucune pince ne saute', async () => {
+  it('la place se vote au toucher et aux flèches ; bien votée, aucune pince ne saute', async () => {
     await commencer();
-    toutEcrire();
     const linge = (v: number) => document.querySelector<HTMLElement>(`[data-linge="${v}"]`)!;
-    const bon = [...partie().manche.linge].sort((a, b) => a.nombre - b.nombre).map((l) => l.id);
-    // Toucher un vêtement puis une place.
-    fireEvent.click(linge(bon[0]!));
-    const premier = partie().manche.fil[0]!;
-    if (premier !== bon[0]) fireEvent.click(linge(premier));
-    else fireEvent.click(linge(bon[0]!));
-    expect(partie().manche.fil[0]).toBe(bon[0]);
-    // Les flèches du clavier pour le dernier.
-    fireEvent.click(linge(bon[2]!));
-    for (let i = 0; i < 2 && partie().manche.fil[2] !== bon[2]; i++) fireEvent.keyDown(linge(bon[2]!), { key: 'ArrowRight' });
-    fireEvent.click(linge(bon[2]!));
-    expect(partie().manche.fil).toEqual(bon);
+    const nombre = (v: number) => partie().manche.linge.find((x) => x.id === v)!.nombre;
+    let proposes = 0;
+    for (let i = 0; i < 20 && partie().phase !== 'bilan'; i++) {
+      const p = partie();
+      if (p.phase === 'ecriture') {
+        console.log('tour', i, 'ecriture');
+        fireEvent.click(screen.getByRole('button', { name: /C’est moi/ }));
+        ecrire(EXEMPLES[proposes++]!);
+        continue;
+      }
+      // Un vote : on met le linge en attente avant le premier plus grand que lui.
+      const attente = p.manche.tour[0]!;
+      const cible = p.manche.fil.filter((x) => x !== attente).find((x) => nombre(x) > nombre(attente)) ?? null;
+      console.log('tour', i, 'vote attente', attente, 'cible', cible, 'fil', p.manche.fil);
+      fireEvent.click(screen.getByRole('button', { name: /C’est moi/ }));
+      fireEvent.click(linge(attente));
+      console.log('  main tenue :', document.querySelectorAll('.place[data-main]').length);
+      if (cible !== null) fireEvent.click(linge(cible));
+      else fireEvent.click(screen.getByRole('button', { name: 'Voter ici' }));
+      console.log('  après :', partie().manche.fil.join(' '), 'err', document.querySelector('.erreur')?.textContent ?? '-', 'main', document.querySelectorAll('.place[data-main]').length);
+    }
+    expect(partie().manche.fil).toEqual([...partie().manche.linge].sort((a, b) => a.nombre - b.nombre).map((l) => l.id));
     const vies = partie().vies;
-    // Le doigt vient de poser un linge : le bouton ne répond pas tout de suite.
-    const daccord = screen.getByRole('button', { name: /On est tous d’accord/ });
-    fireEvent.click(daccord);
-    expect(partie().phase).toBe('rangement');
-    await waitFor(() => expect(daccord).not.toHaveAttribute('data-frais'));
-    fireEvent.click(daccord);
     expect(partie().phase).toBe('bilan');
     expect(partie().vies).toBe(vies);
     await waitFor(() => expect(document.querySelectorAll('.linge[data-retourne]')).toHaveLength(3), { timeout: 15_000 });

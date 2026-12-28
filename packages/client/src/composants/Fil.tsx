@@ -53,6 +53,8 @@ export function Fil(p: FilProps) {
   const geste = useRef<{ v: number; id: number; x0: number; y0: number; dx: number; dy: number; leve: number; parti: boolean; libre: boolean } | null>(null);
   /** Le « click » qui suit un glissé ou un appui déjà compté ne compte pas une seconde fois. */
   const muet = useRef(0);
+  /** Après un simple appui, seul l'écho sur le même linge est muet : l'appui suivant sur une place passe. */
+  const muetV = useRef<number | null>(null);
   const appuiRef = useRef<(v: number) => void>(() => undefined);
   const [annonce, setAnnonce] = useState('');
 
@@ -96,6 +98,7 @@ export function Fil(p: FilProps) {
       geste.current = null;
       if (!g?.parti) return;
       muet.current = Date.now();
+      muetV.current = null;
       setGlisse(null);
       if (lacher) {
         sons.pincer();
@@ -128,6 +131,7 @@ export function Fil(p: FilProps) {
       if (g.parti || e.type === 'pointercancel') return finir(true);
       geste.current = null;
       muet.current = Date.now();
+      muetV.current = g.v;
       appuiRef.current(g.v);
     };
     window.addEventListener('pointermove', bouge);
@@ -165,9 +169,10 @@ export function Fil(p: FilProps) {
   const tenuPar = (v: number): Tenue | undefined => p.tenues?.find((t) => t.v === v);
 
   const appui = (v: number) => {
+    console.log('DBG appui', v, 'main', main, 'ordre', ordreRef.current.join(','));
     if (main !== null && main !== v) {
-      // Toucher une place : le vêtement choisi y va, et on le lâche.
-      mettreA(main, ordre.indexOf(v));
+      // Toucher une place : le vêtement choisi va juste avant ce linge.
+      surDeplacer(main, v);
       sons.pincer();
       surLacher();
       return;
@@ -247,7 +252,7 @@ export function Fil(p: FilProps) {
               aria-label={typo(`${l.texte || 'Rien d’écrit'}, de ${nom}, place ${i + 1} sur ${ordre.length}${retourne && l.nombre !== null ? `, ${l.nombre}` : ''}${autre ? `, tenu par ${p.nomDe(autre.de)}` : ''}`)}
               style={{ width: pl.w, height: pl.h, '--x': `${pl.x}px`, '--y': `${pl.y}px`, '--i': i } as CSSProperties}
               onPointerDown={(e) => bas(e, l.id)}
-              onClick={() => Date.now() - muet.current > 500 && appui(l.id)}
+              onClick={() => !(Date.now() - muet.current <= 500 && (muetV.current === null || muetV.current === l.id)) && appui(l.id)}
               onKeyDown={(e) => touche(e, l.id)}
               onContextMenu={(e) => e.preventDefault()}
               onDragStart={(e) => e.preventDefault()}

@@ -98,22 +98,20 @@ const entier = (x: unknown): number => (Number.isInteger(x) ? (x as number) : il
 /** Relit une action venue du réseau champ par champ : rien d'autre ne passe. */
 function lireAction(x: unknown): Action {
   if (!estObjet(x)) return illisible();
-  switch (x.t) {
-    case 'poser':
+    switch (x.t) {
     case 'lire':
       return { t: x.t };
     case 'ecrire':
       return typeof x.texte === 'string' && x.texte.length <= TEXTE_BRUT_MAX ? { t: 'ecrire', v: entier(x.v), texte: x.texte } : illisible();
     case 'autres':
       return { t: 'autres', v: entier(x.v) };
-    case 'deplacer':
-      return { t: 'deplacer', v: entier(x.v), avant: x.avant === null ? null : entier(x.avant) };
-    case 'accord':
+    case 'voter':
+      return { t: 'voter', avant: x.avant === null ? null : entier(x.avant) };
     case 'envie':
       return typeof x.oui === 'boolean' ? { t: x.t, oui: x.oui } : illisible();
     default:
       return illisible();
-  }
+    }
 }
 
 export class Salon {
@@ -261,15 +259,12 @@ export class Salon {
 
   // ─── Qui tient quoi ───────────────────────────────────────────────────────
 
-  /** Attrape un vêtement libre, et lâche celui qu'on tenait. Qui a du linge en main n'est plus « d'accord ». */
+  /** Vise un vêtement en attente, pour choisir sa place au vote. Plusieurs peuvent viser en même temps. */
   private prendre(s: Siege, v: number): void {
     const p = this.etat.partie;
-    if (!p || !p.manche.fil.includes(v) || (p.phase !== 'rangement' && p.phase !== 'pose')) throw new Refus('tenu', 'Ce linge ne bouge plus.');
-    const autre = this.tenues.find((x) => x.v === v && x.de !== s.id);
-    if (autre) throw new Refus('tenu', `${this.etat.sieges.find((x) => x.id === autre.de)?.nom ?? 'Quelqu’un'} le tient déjà.`);
+    if (!p || !p.manche.fil.includes(v) || p.phase !== 'vote') throw new Refus('tenu', 'Ce linge ne bouge plus.');
     this.lacher(s.id);
     this.tenues.push({ v, de: s.id, vu: this.maintenant() });
-    if (p.phase === 'rangement' && p.manche.accords.some((a) => a.id === s.id)) this.etat.partie = jouer(p, s.id, { t: 'accord', oui: false });
   }
   private lacher(id: number): void {
     this.tenues = this.tenues.filter((x) => x.de !== id);
@@ -319,8 +314,6 @@ export class Salon {
       case 'jouer': {
         const action = lireAction(m.action);
         if (!partie) throw new Refus('message', 'La partie n’a pas commencé.');
-        // Déplacer, c'est tenir : on ne bouge jamais le linge qu'un autre a en main.
-        if (action.t === 'deplacer') this.prendre(s, action.v);
         this.poserPartie(jouer(this.etat.partie!, s.id, action));
         if (veutChanger(this.etat.partie!)) this.poserPartie(changerSujet(this.etat.partie!, tirerSujet(this.etat.partie!.options, this.etat.partie!.sortis, this.graine())));
         return;
@@ -367,14 +360,12 @@ export class Salon {
     this.etat.sortis = p.sortis.slice(-4000);
     this.etat.attente = this.maintenant();
     this.passable = false;
-    this.tenues = this.tenues.filter((x) => p.manche.fil.includes(x.v) && (p.phase === 'rangement' || p.phase === 'pose'));
+    this.tenues = this.tenues.filter((x) => p.manche.fil.includes(x.v) && p.phase === 'vote');
     if (etape(avant) === etape(p) && avant?.phase !== 'fin') return;
     this.tenues = [];
-    const { temps, pose } = p.options;
+    const { temps } = p.options;
     const duree = temps === 'libre' || p.phase === 'bilan' || p.phase === 'fin' ? 0 : DUREES[temps][p.phase];
-    // Quand on écrit tous en même temps, celui qui a plusieurs nombres a plusieurs fois le temps.
-    const fois = p.phase === 'ecriture' && pose === 'ensemble' ? Math.max(1, Math.round(p.manche.linge.length / p.manche.participants.length)) : 1;
-    this.etat.echeance = duree ? this.maintenant() + duree * fois * 1000 + MARGE_MS : null;
+    this.etat.echeance = duree ? this.maintenant() + duree * 1000 + MARGE_MS : null;
   }
 
   private sansLui(id: number, absent: boolean): void {

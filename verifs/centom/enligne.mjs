@@ -48,7 +48,7 @@ const lus = new Map();
 const partie = () => etat(hote).partie;
 const mien = (p) => etat(p).partie.moi;
 const nomDe = (id) => partie().joueurs.find((j) => j.id === id).nom;
-let recharge = false, disparu = false, echange = false, dispute = false, ecrit = 0;
+let recharge = false, disparu = false, echange = false, dispute = false, ecrit = 0, main = 0;
 
 const ecrire = async (p) => {
   await p.waitForFunction(() => document.querySelector('.jeu')?.dataset.phase === 'ecrire', null, { timeout: 15000 });
@@ -79,85 +79,68 @@ for (let tour = 0; tour < 300; tour++) {
       continue;
     }
     const attendus = pages.filter((p) => partie().attendus.includes(etat(p).moi));
-    if (!disparu && n > 2 && q.courant === null) {
-      // Quelqu'un disparaît au moment d'écrire, puis revient et reprend sa place.
+    const dernier = pages.at(-1);
+    if (!disparu && n > 2 && partie().linge.find((l) => l.id === q.courant)?.de === etat(dernier).moi) {
+      // Quelqu'un disparaît au moment d'écrire : on passe sans lui, il revient et reprend sa place.
       disparu = true;
-      const a = pages.at(-1), temoin = photos.find((p) => p !== a) ?? hote;
-      await a.goto('about:blank');
-      await jusqua('on voit l’absent', () => etat(temoin).membres.find((m) => m.nom === a.nom).connecte === false);
-      if (temoin !== hote) await ecrire(temoin);
+      const temoin = photos.find((p) => p !== dernier) ?? hote;
+      await dernier.goto('about:blank');
+      await jusqua('on voit l’absent', () => etat(temoin).membres.find((m) => m.nom === dernier.nom).connecte === false);
+      await jusqua('on peut passer', () => etat(hote).peutPasser, 12000);
+      await hote.tape(hote.but(/Ne plus attendre/));
       await temoin.vue('absent');
-      await a.goto(ADRESSE);
-      a.cdp = await a.context().newCDPSession(a);
-      await a.waitForSelector('.jeu', { timeout: 15000 });
-      ko(!(await a.locator('.etiquette-dedans').count()) && etat(a).membres.find((m) => m.id === etat(a).moi).nom === a.nom, `${a.nom} disparaît, revient et retrouve sa place, sans nombre affiché`);
+      await dernier.goto(ADRESSE);
+      dernier.cdp = await dernier.context().newCDPSession(dernier);
+      await dernier.waitForSelector('.jeu', { timeout: 15000 });
+      ko(!(await dernier.locator('.etiquette-dedans').count()) && etat(dernier).membres.find((m) => m.id === etat(dernier).moi).nom === dernier.nom, `${dernier.nom} disparaît, revient et retrouve sa place, sans nombre affiché`);
       continue;
     }
     if (q.courant !== null) { const a = pages.find((p) => q.attendus.includes(etat(p).moi)); if (a) await ecrire(a); await hote.waitForTimeout(150); continue; }
     await Promise.all(attendus.map(async (p) => { for (let i = 0; i < 6 && etat(p).partie.phase === 'ecriture' && etat(p).partie.attendus.includes(etat(p).moi); i++) await ecrire(p); if (photos.includes(p) && etat(p).partie.phase === 'ecriture') await p.vue('attendre', { attente: 100 }); }));
     continue;
   }
-  if (q.phase === 'pose') {
-    const a = pages.find((p) => q.attendus.includes(etat(p).moi));
+  if (q.phase === 'vote') {
     const m = q.manche;
-    await a.waitForFunction(() => document.querySelector('.fil .place:not([data-fixe])'), null, { timeout: 10000 });
-    await pose(a);
-    await partout('etendre');
-    const bon = ordreVoulu(m, q.fil);
-    await mettre(a, q.courant, bon.indexOf(q.courant), 'glisse');
-    await a.tape(a.but('C’est sa place'));
-    await jusqua('le suivant', () => partie().phase !== 'pose' || partie().courant !== q.courant);
-    continue;
-  }
-  if (q.phase === 'rangement') {
-    const m = q.manche;
-    dit(`manche ${m}, on range ${q.fil.length} vêtements`);
     for (const p of pages) await p.waitForSelector('.fil .place', { timeout: 10000 });
-    await pose(hote);
-    await partout(`ranger-${m}`);
-    if (!dispute) {
-      // Deux personnes veulent le même linge : la première l'a, la seconde voit qui le tient et ne peut pas le prendre.
-      dispute = true;
-      const [a, z] = [pages[1], pages[0]];
-      const l = await surLeFil(a);
-      await glisser(a, l[0], l.at(-1), {
-        milieu: async () => {
-          await a.waitForTimeout(250);
-          const vu = await z.evaluate((v) => document.querySelector(`[data-linge="${v}"] .tenu-par`)?.innerText.trim(), l[0].v);
-          ko(vu === a.nom, `${z.nom} voit que ${a.nom} tient « ${l[0].texte} »`);
-          for (const p of photos) if (p !== a) await p.vue('tenu', { attente: 40 });
-          const c = (await surLeFil(z)).find((x) => x.v === l[0].v);
-          await z.bas(c.x, c.y); await z.waitForTimeout(30); await z.haut(); await z.waitForTimeout(150);
-          ko((await z.locator(`[data-linge="${l[0].v}"][data-main]`).count()) === 0, `${z.nom} ne peut pas le lui prendre`);
-        },
-      });
-      await jusqua('le linge a bougé partout', () => pages.every((p) => etat(p).partie.fil.at(-1) === l[0].v));
-      ko(true, `le geste arrive sur les ${n} écrans`);
-      if (!recharge) {
-        recharge = true;
-        await z.reload();
-        await z.waitForSelector('.fil .place', { timeout: 15000 });
-        ko(!(await z.locator('.etiquette-dedans,.linge-dos').count()), `${z.nom} recharge en plein rangement et retrouve le fil, sans nombre affiché`);
+    if (m === 1) await partout('vote');
+    while (partie().phase === 'vote') {
+      const q2 = partie();
+      const attente = q2.courant;
+      const bon = ordreVoulu(m, q2.fil);
+      // Une faute exprès à la deuxième manche : tout le monde vote le début du fil, la majorité l'emporte.
+      const voulu = m === 2 && bon.length > 2;
+      const k = voulu ? 0 : bon.indexOf(attente);
+      if (!dispute) {
+        // Tout le monde peut viser le même linge en même temps.
+        dispute = true;
+        const a = pages[1], z = pages[0];
+        const de = (await surLeFil(a)).find((x) => x.v === attente);
+        await a.bas(de.x, de.y);
+        await a.waitForTimeout(300);
+        ko((await z.locator(`[data-linge="${attente}"][data-tenu]`).count()) === 1, `${z.nom} voit que ${a.nom} vise « ${de.texte} »`);
+        const c = (await surLeFil(z)).find((x) => x.v === attente);
+        await z.bas(c.x, c.y); await z.waitForTimeout(30); await z.haut(); await z.waitForTimeout(150);
+        ko((await z.locator(`[data-linge="${attente}"][data-main]`).count()) === 1, `${z.nom} peut le viser aussi`);
+        await z.keyboard.press('Escape');
+        for (const p of photos) if (p !== a) await p.vue('tenu', { attente: 40 });
+        await a.haut();
+        await a.keyboard.press('Escape');
+        if (!recharge) {
+          recharge = true;
+          await z.reload();
+          await z.waitForSelector('.fil .place', { timeout: 15000 });
+          ko(!(await z.locator('.etiquette-dedans,.linge-dos').count()), `${z.nom} recharge en plein vote et retrouve le fil, sans nombre affiché`);
+        }
       }
+      const a = pages.find((p) => partie().attendus.includes(etat(p).moi));
+      const l = await surLeFil(a);
+      if (l.find((x) => x.v === attente).place - 1 === k) await a.tape(a.but('Le laisser au bout'));
+      else await mettre(a, attente, k, ['glisse', 'touche', 'boutons'][main++ % 3]);
+      await jusqua('la voix suivante', () => { const q3 = partie(); return q3.phase !== 'vote' || !q3.attendus.includes(etat(a).moi); });
     }
-    const bon = ordreVoulu(m, q.fil);
-    // Une faute exprès à la deuxième manche.
-    const cible = m === 2 && bon.length > 2 ? [bon[1], bon[2], ...bon.slice(3), bon[0]] : bon;
-    let main = 0;
-    for (let k = 0; k < cible.length; k++) {
-      const p = pages[main++ % n];
-      if ((await surLeFil(p))[k].v === cible[k]) continue;
-      await mettre(p, cible[k], k, ['glisse', 'touche', 'boutons'][main % 3]);
-      await jusqua('le même fil partout', () => pages.every((x) => etat(x).partie.fil[k] === cible[k]));
-    }
-    // Chacun dit « d'accord » ; quelqu'un bouge encore un linge, il doit le redire.
-    await pages[0].tape(pages[0].but(/^D’accord/));
-    await jusqua('un accord', () => !partie().attendus.includes(etat(pages[0]).moi));
-    await partout('un-accord');
-    for (const p of pages) if (etat(p).partie.phase === 'rangement' && etat(p).partie.attendus.includes(etat(p).moi)) { await p.tape(p.but(/^D’accord/)); await p.waitForTimeout(120); }
     await jusqua('on retourne', () => partie().phase === 'bilan');
     const fautes = partie().bilan.fautes.length;
-    ko(fautes === (cible === bon ? 0 : 1), `manche ${m} : ${fautes} faute(s)`);
+    ko((fautes > 0) === (m === 2 && n > 2), `manche ${m} : ${fautes} faute(s)`);
     for (const p of pages) await p.waitForFunction(() => document.querySelector('.jeu')?.dataset.fini, null, { timeout: 45000 });
     await partout(`bilan-${m}`);
     await hote.tape(hote.but(/Manche suivante|Voir le résultat/));

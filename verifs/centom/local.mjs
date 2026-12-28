@@ -1,5 +1,5 @@
 // Une partie entière sur un seul appareil : local.mjs <taille> <joueurs> [option=valeur …]
-// Chacun lit son nombre en maintenant l'étiquette ; le linge est rangé avec ce qui a été lu.
+// Chacun lit son nombre en maintenant l'étiquette ; la place de chaque mot se vote en direct.
 // `fautes=0,2,0` : combien de fautes faire exprès à chaque manche. `clavier=true` : tout au clavier.
 import { NOMS, album, appareil, bilan, exemple, exige, glisser, ko, lire, mettre, ouvrir, planche, pose, surLeFil } from './outils.mjs';
 
@@ -13,7 +13,7 @@ const p = await appareil(b, T, { options: { manches: 3, ...o } });
 const vue = album(p, `local-${T}-${n}`);
 const T0 = Date.now();
 const valider = async () => { if (clavier) { await p.waitForTimeout(560); await p.keyboard.press('Enter'); } else await p.tape('.jeu .mains .bouton.tisse:not(:disabled)'); };
-const etat = () => p.evaluate(() => { const x = JSON.parse(localStorage.getItem('centom.partie')); return x && { phase: x.phase, vies: x.vies, manche: x.manche.numero, fil: x.manche.fil.length, theme: x.manche.theme, linge: x.manche.linge, ecrits: x.manche.linge.filter((l) => l.texte !== null).length }; });
+const etat = () => p.evaluate(() => { const x = JSON.parse(localStorage.getItem('centom.partie')); return x && { phase: x.phase, vies: x.vies, manche: x.manche.numero, tour: x.manche.tour, fil: x.manche.fil.length, theme: x.manche.theme, linge: x.manche.linge, ecrits: x.manche.linge.filter((l) => l.texte !== null).length }; });
 
 await p.waitForTimeout(700);
 await vue('accueil', { attente: 2800 });
@@ -29,7 +29,10 @@ await p.waitForSelector('.jeu', { timeout: 20000 });
 
 const lus = new Map();
 const facons = clavier ? ['clavier'] : ['glisse', 'touche', 'boutons', 'glisse'];
-let geste = 0, change = false, recharge = false, manches = 0, ecrit = 0;
+let geste = 0, change = false, recharge = false, manches = 0, ecrit = 0, revu = false;
+const faits = fautes.map(() => 0);
+let enAttente = null, voix = 0;
+const voulus = new Map();
 const bouger = async (v, k) => { const f = facons[geste++ % facons.length]; await mettre(p, v, k, f, geste <= 4 ? { milieu: () => vue(`en-main-${f}`, { attente: 80 }) } : undefined); };
 
 for (let tour = 0; tour < 400; tour++) {
@@ -94,20 +97,38 @@ for (let tour = 0; tour < 400; tour++) {
     ko(ap.linge.find((l) => l.id === moi.id).texte === texte, `« ${texte} » est écrit sur le bon linge`);
     continue;
   }
-  if (phase === 'pose') {
-    const m = (await etat()).manche;
+  if (phase === 'vote') {
+    const e = await etat();
+    const m = e.manche;
+    const attente = e.tour[0];
     const l = await surLeFil(p);
-    const deja = l.filter((x) => lus.has(`${m}|${x.v}`));
-    const mien = await p.evaluate(() => { const x = [...document.querySelectorAll('.fil .place:not([data-fixe])')].map((e) => Number(e.dataset.linge)); return x; });
-    exige(mien.length === 1, `chacun n’étend que son linge (${mien.length} mobiles)`);
-    const bon = deja.map((x) => x.v).sort((x, y) => lus.get(`${m}|${x}`) - lus.get(`${m}|${y}`));
-    await vue(`etendre-${l.length}`);
-    await bouger(mien[0], bon.indexOf(mien[0]));
-    await (clavier ? p.keyboard.press('d') : p.tape(p.but('C’est sa place')));
-    await p.waitForTimeout(150);
+    // La place où ce mot devrait aller, d'après ce que chacun a lu.
+    const bon = l.filter((x) => x.v !== attente && lus.has(`${m}|${x.v}`)).sort((x, y) => lus.get(`${m}|${x.v}`) - lus.get(`${m}|${y.v}`)).map((x) => x.v);
+    let k = bon.findIndex((v) => lus.get(`${m}|${v}`) > lus.get(`${m}|${attente}`));
+    if (k < 0) k = bon.length;
+    // La majorité décide : pour une faute voulue, assez de voix décalées pour l'emporter.
+    if (attente !== enAttente) { enAttente = attente; voix = 0; }
+    const decale = faits[m - 1] < (fautes[m - 1] ?? 0) && k < bon.length && voix < Math.ceil((n - 1) / 2);
+    if (decale && voix === 0) faits[m - 1]++;
+    // La place attendue pour ce linge : celle que la majorité va choisir.
+    voulus.set(`${m}|${attente}`, decale ? (k + 1 < bon.length ? bon[k + 1] : null) : k < bon.length ? bon[k] : null);
+    voix++;
+    await pose(p);
+    await vue(`voter-${l.length}`);
+    if (m === 1 && !clavier && !revu) {
+      revu = true;
+      await p.tape(p.but('Revoir un nombre'));
+      await vue('revoir');
+      const vus = await lire(p, () => vue('revoir-ouvert', { attente: 60 }), '.memoire .etiquette-prise');
+      ko(vus.every((x) => e.linge.some((y) => y.nombre === x)), `on revoit son nombre (${vus.join(', ')})`);
+      await p.keyboard.press('Escape');
+    }
+    if (l.find((x) => x.v === attente).place - 1 === k) await p.tape(p.but('Le laisser au bout'));
+    else await bouger(attente, k);
+    await pose(p);
     continue;
   }
-  if (phase === 'rangement') {
+  if (phase === 'bilan') {
     const e = await etat();
     const m = e.manche;
     manches++;
@@ -115,31 +136,18 @@ for (let tour = 0; tour < 400; tour++) {
     await vue(`ranger-${m}`);
     const l = await surLeFil(p);
     exige(l.every((x) => lus.get(`${m}|${x.v}`) === e.linge.find((y) => y.id === x.v).nombre), 'ce qui a été lu est bien ce que garde la partie');
-    const bon = l.map((x) => x.v).sort((x, y) => lus.get(`${m}|${x}`) - lus.get(`${m}|${y}`));
-    // Les fautes voulues : on envoie les plus petits nombres au bout du fil.
-    const f = Math.min(fautes[m - 1] ?? 0, bon.length - 1);
-    const cible = [...bon.slice(f), ...bon.slice(0, f).reverse()];
-    for (let k = 0; k < cible.length; k++) if ((await surLeFil(p))[k].v !== cible[k]) await bouger(cible[k], k);
-    ko(JSON.stringify((await surLeFil(p)).map((x) => x.v)) === JSON.stringify(cible), `manche ${m} : le linge est rangé comme on voulait`);
-    if (m === 1 && !clavier) {
-      const l1 = await surLeFil(p), d = await p.but('On est tous d’accord').boundingBox();
-      await glisser(p, l1[0], l1[1], { sec: true });
-      await p.bas(d.x + d.width / 2, d.y + d.height / 2); await p.waitForTimeout(30); await p.haut();
-      await p.waitForTimeout(250);
-      ko((await p.phase()) === 'rangement', 'un appui sur « d’accord » juste après un glissé ne valide rien');
-      await p.waitForTimeout(700);
-      if ((await surLeFil(p))[0].v !== cible[0]) await mettre(p, cible[0], 0, 'touche');
-      await p.tape(p.but('Revoir un nombre'));
-      await vue('revoir');
-      const vus = await lire(p, () => vue('revoir-ouvert', { attente: 60 }), '.memoire .etiquette-prise');
-      ko(vus.every((x) => e.linge.some((y) => y.nombre === x)), `on revoit son nombre (${vus.join(', ')})`);
-      await p.keyboard.press('Escape');
+    // L'ordre attendu : le premier linge, puis chaque vote appliqué comme le moteur le fait.
+    let voulu = [e.linge[0].id];
+    for (const id of e.linge.map((y) => y.id).slice(1)) {
+      const l0 = voulu.filter((x) => x !== id);
+      const i = l0.indexOf(voulus.get(`${m}|${id}`) ?? null);
+      l0.splice(i < 0 ? l0.length : i, 0, id);
+      voulu = l0;
     }
-    exige((await p.locator('.linge-dos').count()) === 0, 'un nombre est dans la page avant la fin');
-    if (clavier) await p.keyboard.press('d'); else await p.tape(p.but('On est tous d’accord'));
-    await p.waitForFunction(() => document.querySelector('.jeu')?.dataset.phase === 'bilan', null, { timeout: 8000 });
+    ko(JSON.stringify(l.map((x) => x.v)) === JSON.stringify(voulu), `manche ${m} : le fil est celui qu'on a voté (attendu ${voulu.join(' ')}, réel ${l.map((x) => x.v).join(' ')})`);
+    if (process.env.DBG) console.log('DBG ids', JSON.stringify(e.linge.map((y) => y.id)), 'fauteSur', fauteSur, 'fil', JSON.stringify(e.tour), 'nombres', JSON.stringify(e.linge.map((y) => y.nombre)));
     // Combien de fautes : tout ce qui n'est pas dans la plus longue suite bien rangée.
-    const suite = cible.map((v) => lus.get(`${m}|${v}`));
+    const suite = voulu.map((v) => lus.get(`${m}|${v}`));
     const lg = suite.map(() => 1); for (let i = 0; i < suite.length; i++) for (let k = 0; k < i; k++) if (suite[k] < suite[i]) lg[i] = Math.max(lg[i], lg[k] + 1);
     const attendu = suite.length - Math.max(...lg);
     if (m <= 2) { await p.waitForTimeout(2600); await vue(`on-retourne-${m}`, { attente: 0 }); }

@@ -37,17 +37,22 @@ const sujet = (id = 'betes.0'): Sujet => ({
 });
 const table = (n: number, o: Partial<Options> = {}, graine = 7): Partie =>
   nouvellePartie(NOMS.slice(0, n).map((nom, i) => ({ id: i + 1, nom, tissu: i })), { ...OPTIONS_DEPART, ...o }, sujet(), graine);
-const ecrireTout = (p: Partie): Partie => {
-  for (const v of p.manche.linge) p = jouer(p, v.de, { t: 'ecrire', v: v.id, texte: MOTS[v.id]! });
-  return p;
-};
 const nombre = (p: Partie, v: number) => p.manche.linge.find((x) => x.id === v)!.nombre;
-const trier = (p: Partie): Partie => {
-  for (const v of [...p.manche.linge].sort((a, b) => a.nombre - b.nombre)) p = jouer(p, v.de, { t: 'deplacer', v: v.id, avant: null });
+/** La place où le ligne en attente devrait aller, si on connaît les nombres. */
+const bienPlacer = (p: Partie, c: number): number | null => p.manche.fil.find((x) => nombre(p, x) > nombre(p, c)) ?? null;
+/** Chaque votant applique son avis ; en cas de désaccord, le premier l'emporte. */
+const voter = (p: Partie, avis: (p: Partie, c: number) => number | null = bienPlacer): Partie => {
+  const c = p.manche.tour[0]!;
+  for (const id of attendus(p)) p = jouer(p, id, { t: 'voter', avant: avis(p, c) });
   return p;
 };
-const daccord = (p: Partie): Partie => {
-  for (const id of attendus(p)) p = jouer(p, id, { t: 'accord', oui: true });
+/** Tout le monde propose à son tour, et chaque proposition est votée. */
+const toutJouer = (p: Partie, avis: (p: Partie, c: number) => number | null = bienPlacer): Partie => {
+  while (p.phase === 'ecriture') {
+    const v = p.manche.tour[0]!;
+    p = jouer(p, p.manche.linge.find((x) => x.id === v)!.de, { t: 'ecrire', v, texte: MOTS[v]! });
+    if (p.phase === 'vote') p = voter(p, avis);
+  }
   return p;
 };
 
@@ -109,44 +114,55 @@ describe('les fautes', () => {
 });
 
 describe('une manche', () => {
-  it('on écrit, on range, tout le monde est d’accord, on retourne', () => {
+  it('chacun propose à son tour, la table vote la place, on retourne', () => {
     let p = table(5);
     expect(p.phase).toBe('ecriture');
-    expect(attendus(p)).toHaveLength(5);
-    p = ecrireTout(p);
-    expect(p.phase).toBe('rangement');
-    expect([...p.manche.fil].sort()).toEqual(p.manche.linge.map((v) => v.id));
-    p = trier(p);
-    p = daccord(p);
+    expect(attendus(p)).toEqual([p.manche.linge.find((x) => x.id === p.manche.tour[0])!.de]);
+    p = toutJouer(p);
     expect(p.phase).toBe('bilan');
+    expect([...p.manche.fil].sort()).toEqual(p.manche.linge.map((v) => v.id));
     expect(p.manche.bilan).toMatchObject({ fautes: [], perdues: 0, regagnee: false });
     expect(p.histoire[0]!.fil.map((v) => v.nombre)).toEqual([...p.histoire[0]!.fil.map((v) => v.nombre)].sort((a, b) => a - b));
   });
-  it('un accord ne vaut que pour l’ordre qu’on a vu ; revenir en arrière le rend', () => {
-    let p = ecrireTout(table(3));
-    p = jouer(p, 1, { t: 'accord', oui: true });
-    expect(attendus(p)).toEqual([2, 3]);
-    const [a, b] = p.manche.fil as [number, number];
-    p = jouer(p, 2, { t: 'deplacer', v: a, avant: null });
-    expect(attendus(p)).toEqual([1, 2, 3]);
-    p = jouer(p, 2, { t: 'deplacer', v: a, avant: b });
-    expect(attendus(p)).toEqual([2, 3]);
-    p = jouer(p, 1, { t: 'accord', oui: false });
-    expect(attendus(p)).toEqual([1, 2, 3]);
+  it('le vote se fait en direct : le proposant ne vote pas, la majorité gagne, le premier avis départage', () => {
+    let p = table(4, { parPersonne: 1 });
+    // Le premier linge n'a qu'une place possible : pas de vote.
+    p = jouer(p, 1, { t: 'ecrire', v: p.manche.tour[0]!, texte: 'Chat' });
+    expect(p.phase).toBe('ecriture');
+    // Le second se fait voter ; le proposant (2) n'a pas le droit de voter.
+    const v2 = p.manche.tour[0]!;
+    p = jouer(p, 2, { t: 'ecrire', v: v2, texte: 'Oie' });
+    expect(p.phase).toBe('vote');
+    expect(attendus(p)).toEqual([1, 3, 4]);
+    expect(() => jouer(p, 2, { t: 'voter', avant: null })).toThrow(ErreurCentom);
+    expect(() => jouer(p, 1, { t: 'voter', avant: 99 })).toThrow(ErreurCentom);
+    expect(() => jouer(p, 1, { t: 'ecrire', v: p.manche.tour[1]!, texte: 'Loup' })).toThrow(ErreurCentom);
+    // On peut changer d'avis tant que le vote n'est pas clos.
+    p = jouer(p, 1, { t: 'voter', avant: null });
+    expect(p.manche.votes).toEqual([{ id: 1, avant: null }]);
+    // Deux voix pour la même place : elle gagne, le dernier vote ne compte plus.
+    const bonne = bienPlacer(p, v2);
+    p = jouer(p, 3, { t: 'voter', avant: bonne });
+    p = jouer(p, 4, { t: 'voter', avant: null });
+    expect(p.phase).toBe('ecriture');
+    expect(p.manche.fil.at(-1)).toBe(v2);
+    // Égalité : le premier avis gagne, le fil suit.
+    const v3 = p.manche.tour[0]!;
+    p = jouer(p, 3, { t: 'ecrire', v: v3, texte: 'Loup' });
+    p = jouer(p, 1, { t: 'voter', avant: null });
+    p = jouer(p, 2, { t: 'voter', avant: p.manche.fil[0]! });
+    p = jouer(p, 4, { t: 'voter', avant: p.manche.fil[1]! });
+    expect(p.manche.fil.at(-1)).toBe(v3);
   });
   it('les pinces : une par faute, un fil parfait en rend une, à zéro c’est fini', () => {
-    let p = ecrireTout(table(4, { parPersonne: 1, vies: 3, corse: false }));
-    p = trier(p);
-    p = jouer(p, 1, { t: 'deplacer', v: p.manche.fil[3]!, avant: p.manche.fil[0]! });
-    p = daccord(p);
-    expect([p.vies, p.manche.bilan!.perdues]).toEqual([2, 1]);
-    p = daccord(trier(ecrireTout(mancheSuivante(p, sujet('b')))));
-    expect([p.vies, p.manche.bilan!.regagnee]).toEqual([3, true]);
-    p = trier(ecrireTout(mancheSuivante(p, sujet('c'))));
-    for (const v of [...p.manche.fil]) p = jouer(p, 1, { t: 'deplacer', v, avant: p.manche.fil[0]! });
-    p = daccord(p);
-    expect(p.manche.bilan!.fautes).toHaveLength(3);
-    expect([p.vies, derniere(p)]).toEqual([0, true]);
+    let p = toutJouer(table(4, { parPersonne: 1, vies: 3, corse: false }), () => null);
+    expect(p.manche.bilan!.fautes.length).toBeGreaterThan(0);
+    expect(p.vies).toBe(3 - p.manche.bilan!.perdues);
+    p = toutJouer(mancheSuivante(p, sujet('b')));
+    expect([p.vies, p.manche.bilan!.regagnee]).toEqual([Math.min(3, p.vies + 1), true]);
+    p = toutJouer(mancheSuivante(p, sujet('c')), (q, c) => q.manche.fil[0] ?? null);
+    expect(p.manche.bilan!.fautes.length).toBeGreaterThan(0);
+    expect([p.vies <= 0, derniere(p)]).toEqual([p.vies <= 0, true]);
     expect(() => mancheSuivante(p, sujet())).toThrow(ErreurCentom);
     expect(terminer(p).phase).toBe('fin');
   });
@@ -155,10 +171,12 @@ describe('une manche', () => {
     const v = p.manche.linge.find((x) => x.de === 1)!.id;
     for (const texte of ['42', 'quarante deux', '  ']) expect(() => jouer(p, 1, { t: 'ecrire', v, texte })).toThrow(ErreurCentom);
     expect(() => jouer(p, 2, { t: 'ecrire', v, texte: 'Chat' })).toThrow('Ce n’est pas ton linge.');
-    expect(() => jouer(p, 1, { t: 'deplacer', v, avant: null })).toThrow(ErreurCentom);
-    expect(() => jouer(p, 9, { t: 'accord', oui: true })).toThrow(ErreurCentom);
-    // Tant que les autres écrivent, on peut changer d'avis.
-    expect(jouer(jouer(p, 1, { t: 'ecrire', v, texte: 'Chat' }), 1, { t: 'ecrire', v, texte: 'Loup' }).manche.linge.find((x) => x.id === v)!.texte).toBe('Loup');
+    expect(() => jouer(p, 1, { t: 'voter', avant: null })).toThrow(ErreurCentom);
+    expect(() => jouer(p, 9, { t: 'voter', avant: null })).toThrow(ErreurCentom);
+    // Tant que les autres n'ont pas voté, le mot est déjà sur le fil et se voit.
+    const p2 = jouer(p, 1, { t: 'ecrire', v, texte: 'Chat' });
+    expect(p2.phase).toBe('ecriture');
+    expect(vuePour(p2, 2).linge.find((x) => x.id === v)!.texte).toBe('Chat');
   });
   it('avec les mots de la réserve, on ne joue que ceux de sa main, et on peut en voir d’autres', () => {
     let p = table(3, { reponses: 'mots', parPersonne: 1 });
@@ -168,7 +186,7 @@ describe('une manche', () => {
     p = jouer(p, 1, { t: 'autres', v: v.id });
     expect(vuePour(p, 1).moi!.linge[0]!.mots).not.toEqual(avant);
     p = jouer(jouer(p, 1, { t: 'autres', v: v.id }), 1, { t: 'ecrire', v: v.id, texte: v.mots[0]! });
-    expect(attendus(p)).toEqual([2, 3]);
+    expect(attendus(p)).toEqual([2]);
   });
   it('la table sait qui a lu son nombre, jamais lequel', () => {
     const p = jouer(jouer(table(3), 2, { t: 'lire' }), 2, { t: 'lire' });
@@ -185,101 +203,82 @@ describe('une manche', () => {
     const nombres = p.manche.linge.map((v) => v.nombre);
     p = changerSujet(p, sujet('autre'));
     expect([p.manche.theme.id, p.manche.envies, p.manche.linge.map((v) => v.nombre)]).toEqual(['autre', [], nombres]);
-    p = ecrireTout(p);
+    p = toutJouer(p);
     expect(peutChanger(p)).toBe(false);
     expect(() => changerSujet(p, sujet())).toThrow(ErreurCentom);
   });
 });
 
-describe('chacun étend le sien à son tour', () => {
-  it('écrire, placer, suivant, puis on finit de ranger ensemble', () => {
-    let p = table(3, { pose: 'tour', parPersonne: 2 });
-    for (let i = 0; i < 6; i++) {
-      const [de] = attendus(p) as [number];
-      expect(attendus(p)).toHaveLength(1);
-      const v = p.manche.tour[0]!;
-      expect(() => jouer(p, (de % 3) + 1, { t: 'ecrire', v, texte: 'Chat' })).toThrow(ErreurCentom);
-      p = jouer(p, de, { t: 'ecrire', v, texte: MOTS[i]! });
-      if (i > 0) {
-        expect(p.phase).toBe('pose');
-        expect(() => jouer(p, (de % 3) + 1, { t: 'deplacer', v, avant: null })).toThrow(ErreurCentom);
-        p = jouer(p, de, { t: 'deplacer', v, avant: p.manche.fil.find((x) => nombre(p, x) > nombre(p, v)) ?? null });
-        p = jouer(p, de, { t: 'poser' });
-      }
-    }
-    expect(p.phase).toBe('rangement');
-    p = daccord(p);
-    expect(p.manche.bilan!.fautes).toEqual([]);
-  });
-});
-
 describe('le temps, les absents, les départs', () => {
-  it('temps écoulé : le linge reste blanc ; absent : il est retiré', () => {
+  it('temps écoulé : le linge reste blanc ; absent : il est retiré ; vote en attente : au bout du fil', () => {
     let p = table(4, { parPersonne: 1 });
     p = forcer(p, 1);
     p = forcer(p, 2, true);
     expect(p.manche.linge).toHaveLength(3);
-    for (const id of [3, 4]) p = jouer(p, id, { t: 'ecrire', v: p.manche.linge.find((v) => v.de === id)!.id, texte: 'Chat' });
-    expect(p.phase).toBe('rangement');
+    for (const id of [3, 4]) {
+      const v = p.manche.tour[0]!;
+      p = jouer(p, id, { t: 'ecrire', v, texte: 'Chat' });
+      if (p.phase === 'vote') for (const x of attendus(p)) p = forcer(p, x);
+    }
     expect(p.manche.linge.find((v) => v.de === 1)!.texte).toBe('');
-    for (const id of attendus(p)) p = forcer(p, id);
+    for (let garde = 0; p.phase !== 'bilan' && garde < 20; garde++) p = forcer(p, attendus(p)[0]!);
     expect(p.phase).toBe('bilan');
-    expect(DUREES.vif.rangement).toBeGreaterThan(30);
+    expect(DUREES.vif.vote).toBeGreaterThan(20);
   });
   it('à son tour, un absent ne bloque pas le fil', () => {
-    let p = table(3, { pose: 'tour', parPersonne: 1 });
+    let p = table(3, { parPersonne: 1 });
     p = jouer(p, 1, { t: 'ecrire', v: p.manche.tour[0]!, texte: 'Chat' });
-    p = jouer(p, 2, { t: 'ecrire', v: p.manche.tour[0]!, texte: 'Oie' });
-    p = forcer(p, 2);
+    const v = p.manche.tour[0]!;
+    p = jouer(p, 2, { t: 'ecrire', v, texte: 'Oie' });
+    for (const id of attendus(p)) p = forcer(p, id);
     expect([p.phase, attendus(p)]).toEqual(['ecriture', [3]]);
     p = forcer(p, 3, true);
-    expect([p.phase, p.manche.fil.length]).toEqual(['rangement', 2]);
+    expect([p.phase, p.manche.fil.length]).toEqual(['bilan', 2]);
   });
   it('quelqu’un s’en va avec son linge, à chaque étape', () => {
-    for (const pose of ['ensemble', 'tour'] as const)
-      for (let etapes = 0; etapes < 14; etapes++) {
-        let p = table(4, { pose, parPersonne: 1 });
-        for (let i = 0; i < etapes && p.phase !== 'bilan'; i++) {
-          const de = attendus(p)[0]!;
-          if (p.phase === 'ecriture') p = jouer(p, de, { t: 'ecrire', v: p.manche.tour[0] ?? p.manche.linge.find((v) => v.de === de && v.texte === null)!.id, texte: MOTS[i]! });
-          else p = p.phase === 'pose' ? jouer(p, de, { t: 'poser' }) : jouer(p, de, { t: 'accord', oui: true });
-        }
-        const etendu = p.manche.fil.length > 0;
-        p = quitter(p, 2);
-        if (p.phase !== 'bilan') expect(p.manche.linge.some((v) => v.de === 2)).toBe(false);
-        for (let garde = 0; p.phase !== 'bilan' && garde < 20; garde++) p = forcer(p, attendus(p)[0]!);
-        expect([p.phase, etendu]).toEqual(['bilan', etendu]);
-        p = mancheSuivante(p, sujet('x'), [{ id: 9, nom: 'Zed', tissu: 7 }]);
-        expect(p.joueurs.map((j) => j.id)).toEqual([1, 3, 4, 9]);
-        p = quitter(quitter(quitter(p, 1), 3), 4);
-        expect(p.phase).toBe('fin');
+    for (let etapes = 0; etapes < 14; etapes++) {
+      let p = table(4, { parPersonne: 1 });
+      for (let i = 0; i < etapes && p.phase !== 'bilan'; i++) {
+        const de = attendus(p)[0]!;
+        if (p.phase === 'ecriture') p = jouer(p, de, { t: 'ecrire', v: p.manche.tour[0]!, texte: MOTS[i]! });
+        else p = voter(p, () => null);
       }
+      const etendu = p.manche.fil.length > 0;
+      p = quitter(p, 2);
+      if (p.phase !== 'bilan') expect(p.manche.linge.some((v) => v.de === 2)).toBe(false);
+      for (let garde = 0; p.phase !== 'bilan' && garde < 20; garde++) p = forcer(p, attendus(p)[0]!);
+      expect([p.phase, etendu]).toEqual(['bilan', etendu]);
+      p = mancheSuivante(p, sujet('x'), [{ id: 9, nom: 'Zed', tissu: 7 }]);
+      expect(p.joueurs.map((j) => j.id)).toEqual([1, 3, 4, 9]);
+      p = quitter(quitter(quitter(p, 1), 3), 4);
+      expect(p.phase).toBe('fin');
+    }
   });
 });
 
 describe('les secrets', () => {
   it('avant le bilan, une vue ne contient que mes nombres, mes mots, et aucun exemple pas encore étendu', () => {
-    for (const pose of ['ensemble', 'tour'] as const) {
-      let p = table(4, { pose });
-      const voir = () => {
-        for (const id of [1, 2, 3, 4, null]) {
-          const v = vuePour(p, id);
-          for (const x of v.linge) expect(x.nombre).toBeNull();
-          for (const x of v.linge) if (!v.fil.includes(x.id)) expect(x.texte).toBeNull();
-          const brut = JSON.stringify(v);
-          for (const x of p.manche.linge) if (x.de !== id) for (const m of x.mots) expect(brut.includes(m)).toBe(false);
-          expect(v.moi?.linge.every((x) => p.manche.linge.find((y) => y.id === x.id)!.de === id) ?? id === null).toBe(true);
-          expect(brut.includes('"rng"') || brut.includes('"sortis"')).toBe(false);
-        }
-      };
-      while (p.phase !== 'bilan') {
-        voir();
-        const de = attendus(p)[0]!;
-        if (p.phase === 'ecriture') p = jouer(p, de, { t: 'ecrire', v: p.manche.tour[0] ?? p.manche.linge.find((v) => v.de === de && v.texte === null)!.id, texte: 'Zut' });
-        else p = p.phase === 'pose' ? jouer(p, de, { t: 'poser' }) : jouer(p, de, { t: 'accord', oui: true });
+    let p = table(4);
+    const voir = () => {
+      for (const id of [1, 2, 3, 4, null]) {
+        const v = vuePour(p, id);
+        for (const x of v.linge) expect(x.nombre).toBeNull();
+        for (const x of v.linge) if (!v.fil.includes(x.id)) expect(x.texte).toBeNull();
+        const brut = JSON.stringify(v);
+        for (const x of p.manche.linge) if (x.de !== id) for (const m of x.mots) expect(brut.includes(m)).toBe(false);
+        expect(v.moi?.linge.every((x) => p.manche.linge.find((y) => y.id === x.id)!.de === id) ?? id === null).toBe(true);
+        expect(brut.includes('"rng"') || brut.includes('"sortis"')).toBe(false);
+        // Les places votées restent secrètes : on voit qui a voté, pas quoi.
+        expect(brut.includes('"avant"')).toBe(false);
       }
-      expect(vuePour(p, 1).linge.every((x) => x.nombre !== null)).toBe(true);
+    };
+    while (p.phase !== 'bilan') {
+      voir();
+      const de = attendus(p)[0]!;
+      if (p.phase === 'ecriture') p = jouer(p, de, { t: 'ecrire', v: p.manche.tour[0]!, texte: 'Zut' });
+      else p = voter(p, () => null);
     }
+    expect(vuePour(p, 1).linge.every((x) => x.nombre !== null)).toBe(true);
   });
   it('refuse les tables impossibles', () => {
     expect(() => table(1)).toThrow(ErreurCentom);

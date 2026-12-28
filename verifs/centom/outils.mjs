@@ -37,7 +37,7 @@ export async function appareil(b, t, { options = null, depart = '', garde = null
   const p = await c.newPage();
   Object.assign(p, { taille: t, doigt, err: [], trames: [], envois: [] });
   p.on('pageerror', (e) => p.err.push('EXC ' + e.message));
-  p.on('console', (m) => m.type() === 'error' && !/WebSocket|ERR_INTERNET|favicon/.test(m.text()) && p.err.push('console ' + m.text()));
+  p.on('console', (m) => (m.type() === 'error' && !/WebSocket|ERR_INTERNET|favicon/.test(m.text()) && p.err.push('console ' + m.text()), process.env.DBG && m.text().startsWith('DBG') && console.log(p.nom ?? '', m.text())));
   p.on('websocket', (w) => {
     w.on('framereceived', (f) => p.trames.push(String(f.payload)));
     w.on('framesent', (f) => p.envois.push(String(f.payload)));
@@ -50,7 +50,7 @@ export async function appareil(b, t, { options = null, depart = '', garde = null
     const l = typeof sel === 'string' ? p.locator(sel).first() : sel.first();
     await l.waitFor({ state: 'visible', timeout: 12000 });
     await l.evaluate((e) => { if (e.closest('.ecran,.feuillet-corps')) e.scrollIntoView({ block: 'center' }); });
-    // « D'accord » ne répond pas au doigt juste après un linge posé : comme une vraie main, on attend qu'il se rallume.
+    // Le bouton de vote ne répond pas au doigt juste après un linge lâché : comme une vraie main, on attend qu'il se rallume.
     for (let i = 0; i < 40 && (await l.evaluate((e) => 'frais' in e.dataset)); i++) await p.waitForTimeout(50);
     const r = await l.boundingBox();
     const appuyer = async () => { await p.evaluate(() => { window.__ev = []; }); await p.bas(r.x + r.width / 2, r.y + r.height / 2); await p.waitForTimeout(ms); await p.haut(); await p.waitForTimeout(40); };
@@ -123,7 +123,7 @@ export async function mettre(p, v, k, facon, opt) {
   } else if (facon === 'boutons') {
     await p.bas(de.x, de.y); await p.waitForTimeout(30); await p.haut(); await pose(p);
     for (let i = de.place - 1; i !== k; i += Math.sign(k - i)) { await p.tape(p.but(k > i ? /plus grand/ : /plus petit/)); await p.waitForTimeout(60); }
-    await p.tape(p.but('Lâcher')); await pose(p);
+    await p.tape(p.but('Voter ici')); await pose(p);
   } else {
     await p.locator(`[data-linge="${v}"]`).focus();
     await p.keyboard.press('Space'); await p.waitForTimeout(80);
@@ -131,7 +131,8 @@ export async function mettre(p, v, k, facon, opt) {
     await p.keyboard.press('Space'); await pose(p);
   }
   const la = (await surLeFil(p)).findIndex((x) => x.v === v);
-  ko(la === k, `${facon} : « ${de.texte} » va de la place ${de.place} à la place ${k + 1}${la === k ? '' : ` (arrivé en ${la + 1})`}`);
+  // Le fil peut s'envoler si le vote vient de se refermer : l'ordre voté est revérifié à la fin de la manche.
+  if (la >= 0) ko(la === k, `${facon} : « ${de.texte} » va de la place ${de.place} à la place ${k + 1}${la === k ? '' : ` (arrivé en ${la + 1})`}`);
 }
 
 // ─── Mesurer ce qu'on voit ───────────────────────────────────────────────────

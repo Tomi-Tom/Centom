@@ -62,8 +62,8 @@ function EnCours({ partie, ranger, surAccueil }: { partie: Partie; ranger: (p: P
   const [erreur, setErreur] = useState<string | null>(null);
   const [menu, setMenu] = useState<'menu' | 'regles' | null>(null);
   useRetour(() => setMenu('menu'));
-  /** Celui qui tient l'appareil ; quand on range, peu importe. */
-  const porteur = (partie.phase === 'ecriture' || partie.phase === 'pose' ? attendus(partie)[0] : undefined) ?? partie.joueurs.find((j) => !j.parti)!.id;
+  /** Celui qui tient l'appareil : celui qu'on attend, pour écrire ou pour voter. */
+  const porteur = attendus(partie)[0] ?? partie.joueurs.find((j) => !j.parti)!.id;
   const vue = useMemo(() => vuePour(partie, porteur), [partie, porteur]);
   const essayer = useCallback(
     (f: () => Partie) => {
@@ -79,18 +79,14 @@ function EnCours({ partie, ranger, surAccueil }: { partie: Partie; ranger: (p: P
   );
   const agir = useCallback((a: Action) => essayer(() => jouer(partie, porteur, a)), [essayer, partie, porteur]);
   const coince = () => setErreur('Les thèmes ne sont pas arrivés. Vérifie ta connexion et réessaie.');
-  const tousDaccord = () => essayer(() => attendus(partie).reduce((p, id) => (p.phase === 'rangement' ? jouer(p, id, { t: 'accord', oui: true }) : p), partie));
   const { temps } = partie.options;
-  const etape = partie.phase === 'ecriture' || partie.phase === 'pose' || partie.phase === 'rangement' ? partie.phase : null;
-  // Qui a plusieurs exemples à donner d'affilée a plusieurs fois le temps.
-  const fois = etape === 'ecriture' && vue.courant === null ? (vue.moi?.linge.length ?? 1) : 1;
+  const etape = partie.phase === 'ecriture' || partie.phase === 'vote' ? partie.phase : null;
   return (
     <>
       <Jeu
         vue={vue}
         partage
         jouer={agir}
-        surTousDaccord={tousDaccord}
         surAutreTheme={() =>
           void tirer(partie.options, partie.sortis)
             .then((s) => essayer(() => changerSujet(partie, s)))
@@ -98,8 +94,8 @@ function EnCours({ partie, ranger, surAccueil }: { partie: Partie; ranger: (p: P
         }
         etiquettes={() => partie.joueurs.filter((j) => !j.parti).map((j) => ({ id: j.id, linge: vuePour(partie, j.id).moi?.linge ?? [] })).filter((e) => e.linge.length > 0)}
         hote
-        duree={temps === 'libre' || !etape ? 0 : DUREES[temps][etape] * fois}
-        surTemps={() => (partie.phase === 'rangement' ? tousDaccord() : ranger(forcer(partie, porteur)))}
+        duree={temps === 'libre' || !etape ? 0 : DUREES[temps][etape]}
+        surTemps={() => ranger(attendus(partie).reduce((p, id) => (p.phase === 'vote' || p.phase === 'ecriture' ? forcer(p, id) : p), partie))}
         surSuite={() => {
           if (vue.derniere) ranger(terminer(partie));
           else

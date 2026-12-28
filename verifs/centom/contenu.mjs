@@ -44,7 +44,7 @@ for (let i = 0; i < 4; i++) {
   await p.locator('.registre li input').nth(i).fill(NOMS[i]);
 }
 const lues = () => p.evaluate(() => JSON.parse(localStorage.getItem('centom.options')));
-const groupes = ['', 'La difficulté', 'La façon de ranger'];
+const groupes = ['', 'La difficulté', 'La façon de voter'];
 const bouge = new Set(['sujets']);
 let av = await lues();
 for (const g of groupes) {
@@ -62,7 +62,7 @@ for (const g of groupes) {
   await vue(`reglages-${g ? g.toLowerCase().replace(/[^a-z]/g, '') : 'haut'}`, { contraste: true, attente: 200 });
   if (g) await p.tape(zone.locator('summary'));
 }
-const attendus = ['manches', 'vies', 'parPersonne', 'corse', 'regain', 'reponses', 'pose', 'temps', 'sujets'];
+const attendus = ['manches', 'vies', 'parPersonne', 'corse', 'regain', 'reponses', 'temps', 'sujets'];
 ko(attendus.every((k) => bouge.has(k)), `chaque réglage se change et se garde${attendus.filter((k) => !bouge.has(k)).map((k) => ` (pas ${k})`).join('')}`);
 
 // ─── La pause, en pleine partie ───
@@ -126,3 +126,4 @@ vue.erreurs();
 await planche(vue.fichiers, `planche-contenu-${T}`, T.endsWith('t') && !T.startsWith('844') ? 844 : 560, T.endsWith('t') && !T.startsWith('844') ? 9 : 4);
 bilan();
 await b.close();
+

@@ -6,13 +6,14 @@ De 2 à 10 joueurs, tous ensemble contre le fil. Tout est dans `packages/engine/
    n'a le droit de les dire.
 2. **Le thème.** Il dit quoi citer, et ses deux bouts font l'échelle : « Un animal plus ou moins
    dangereux », à 1 totalement inoffensif, à 100 je ne reviens pas vivant.
-3. **L'exemple.** Pour chaque nombre, on donne un exemple à la bonne hauteur, sans dire de chiffre. Un
+3. **L'exemple.** Chacun son tour, on donne un exemple à la hauteur de son nombre, sans dire de chiffre. Un
    chiffre est refusé, un nombre seul en toutes lettres aussi (« quarante-deux ») ; « Sept nains » passe.
-4. **Le rangement.** Tout le linge est sur le fil, dans le désordre. On le déplace ensemble, du plus petit au plus
-   grand. Déplacer un vêtement remet les accords à zéro : on ne retourne que quand tout le monde a dit « d'accord »
-   sur le même ordre. Juste après un vêtement posé, le bouton « d'accord » ne répond pas pendant 0,7 s : rien ne
-   se valide par mégarde.
-5. **On retourne.** Les étiquettes se lisent une par une, de gauche à droite. Chaque faute coûte une pince.
+4. **Le vote.** Dès qu'un exemple est proposé, il attend au bout du fil, visible de tous. Chacun des autres
+   propose sa place : glisser le linge, ou le toucher puis toucher sa place. La majorité l'emporte ; en cas
+   d'égalité, le premier avis donné gagne. Le proposant ne vote pas ; on peut changer d'avis tant que le vote
+   n'est pas complet. Le premier linge de la manche n'a qu'une place possible : pas de vote.
+5. **On retourne.** Quand tout le monde a proposé, les étiquettes se lisent une par une, de gauche à droite.
+   Chaque faute coûte une pince.
 6. **Gagner.** Finir la dernière manche avec au moins une pince. À zéro, tout le linge est par terre.
 
 ## Compter les fautes
@@ -54,18 +55,14 @@ de départ.
 | Pinces au départ | **selon la table**, 1, 3, 5, 8 |
 | Les manches se corsent | **oui**, non |
 | Un fil parfait rend une pince | **oui**, non |
-| On étend | **tout d'un coup**, ou chacun son tour |
-| Le temps | **libre**, tranquille (90 s pour écrire, 45 s pour étendre, 180 s pour ranger), vif (40, 20 et 75 s) |
-
-**Chacun son tour** : on voit le linge déjà étendu avant de choisir son exemple, puis on étend le sien où l'on
-veut. À la fin, on peut encore tout ranger ensemble.
+| Le temps | **libre**, tranquille (90 s pour un exemple, 45 s pour un vote), vif (40 et 25 s) |
 
 ## Les cas à part
 
 - **Le thème n'inspire personne.** Tant que rien n'est étendu, on en change et on garde les mêmes nombres. En
   ligne, il faut la moitié de la table.
-- **Le temps est écoulé.** Le linge pas encore écrit reste blanc, et compte quand même. Au rangement, on retourne
-  le fil tel qu'il est.
+- **Le temps est écoulé.** Le linge pas encore écrit reste blanc, et compte quand même. Un vote non terminé
+  vaut « au bout du fil ». Une fois tout le monde passé, on retourne le fil tel qu'il est.
 - **Quelqu'un part.** Son linge est retiré si rien n'est encore retourné, et on continue. À moins de deux, la partie s'arrête.
 - **Quelqu'un arrive** en cours de manche : il joue à la suivante.
 - **Un thème sorti** ne revient pas pendant douze heures, un mot non plus. Quand tout ce qui est coché est sorti, on

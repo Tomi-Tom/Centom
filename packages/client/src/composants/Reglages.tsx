@@ -74,18 +74,7 @@ export function Reglages({ options: o, surOptions, joueurs, surThemes, lecture =
         <Case titre="Les manches se corsent" aide="Des nombres d’abord espacés, puis un de plus chacun, puis tous serrés." valeur={o.corse} bloque={lecture} surChoix={(corse) => mettre({ corse })} />
         <Case titre="Un fil parfait rend une pince" valeur={o.regain} bloque={lecture} surChoix={(regain) => mettre({ regain })} />
       </Groupe>
-      <Groupe titre="La façon de ranger" resume={`${o.pose === 'ensemble' ? 'tous ensemble à la fin' : 'chacun son tour, puis ensemble'}, ${o.temps === 'libre' ? 'sans chrono' : o.temps}`}>
-        <Choix
-          {...c}
-          titre="On étend"
-          valeur={o.pose}
-          surChoix={(pose) => mettre({ pose })}
-          choix={[
-            { v: 'ensemble' as Options['pose'], nom: 'tout d’un coup' },
-            { v: 'tour' as const, nom: 'chacun son tour' },
-          ]}
-          aide={o.pose === 'ensemble' ? 'On écrit tous en même temps, puis on range.' : 'On voit le linge des autres avant de choisir son exemple et sa place.'}
-        />
+      <Groupe titre="La façon de voter" resume={`${o.temps === 'libre' ? 'sans chrono' : o.temps}, chacun propose, les autres votent la place`}>
         <Choix
           {...c}
           titre="Le temps"
@@ -96,7 +85,7 @@ export function Reglages({ options: o, surOptions, joueurs, surThemes, lecture =
             { v: 'tranquille' as const, nom: 'tranquille' },
             { v: 'vif' as const, nom: 'vif' },
           ]}
-          aide={o.temps === 'libre' ? 'On prend le temps de discuter.' : `${DUREES[o.temps].ecriture} s pour un exemple, ${DUREES[o.temps].rangement} s pour ranger.`}
+          aide={o.temps === 'libre' ? 'On prend le temps de discuter.' : `${DUREES[o.temps].ecriture} s pour un exemple, ${DUREES[o.temps].vote} s pour voter chaque place.`}
         />
       </Groupe>
     </div>

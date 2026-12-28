@@ -105,8 +105,8 @@ export function EnLigne({ entree = null, surAccueil, surLocal, adresse = adresse
     [envoyer],
   );
   const jouer = useCallback(
-    // Un déplacement remplace le précédent : il part toujours, même sans réponse au premier.
-    (action: Action) => (action.t === 'deplacer' ? void envoyer({ t: 'jouer', action }) : agir({ t: 'jouer', action })),
+    // Un vote remplace le précédent : il part toujours, même sans réponse au premier.
+    (action: Action) => (action.t === 'voter' ? void envoyer({ t: 'jouer', action }) : agir({ t: 'jouer', action })),
     [agir, envoyer],
   );
   const prendre = useCallback((v: number) => void envoyer({ t: 'prendre', v }), [envoyer]);

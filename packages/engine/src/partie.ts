@@ -2,9 +2,9 @@
  * Les règles de Centom, sans réseau ni horloge : `jouer(partie, joueur, action)` rend une
  * nouvelle partie, ou lève une `ErreurCentom` avec un message prêt à afficher.
  *
- * Le déroulé d'une manche : `ecriture` (chacun donne un exemple à la hauteur de son nombre),
- * parfois `pose` (chacun étend le sien, l'un après l'autre), `rangement` (tout le monde
- * déplace et dit « d'accord »), `bilan` (on retourne les étiquettes), et `fin`.
+ * Le déroulé d'une manche : `ecriture` (chacun son tour, un exemple à la hauteur de son
+ * nombre), `vote` (dès qu'un exemple est proposé, les autres votent la place du linge sur
+ * le fil, en direct), `bilan` (on retourne les étiquettes), et `fin`.
  *
  * Tout ce qui part vers un joueur passe par `vuePour` : c'est le seul filtre des secrets.
  */
@@ -22,7 +22,7 @@ export const PAR_PERSONNE_MAX = 5;
 /** Mots proposés d'un coup à chaque vêtement. */
 export const MOTS_PAR_PAGE = 5;
 
-export type Phase = 'ecriture' | 'pose' | 'rangement' | 'bilan' | 'fin';
+export type Phase = 'ecriture' | 'vote' | 'bilan' | 'fin';
 
 export interface Options {
   manches: number;
@@ -35,8 +35,6 @@ export interface Options {
   /** Un fil sans faute rend une pince perdue. */
   regain: boolean;
   reponses: 'libres' | 'mots';
-  /** `ensemble` : on écrit tous, puis on range. `tour` : chacun étend le sien à son tour. */
-  pose: 'ensemble' | 'tour';
   temps: 'libre' | 'tranquille' | 'vif';
   /** Familles et univers cochés ; vide : ceux de départ. */
   sujets: string[];
@@ -49,16 +47,15 @@ export const OPTIONS_DEPART: Options = {
   corse: true,
   regain: true,
   reponses: 'libres',
-  pose: 'ensemble',
   temps: 'libre',
   sujets: [],
 };
 export const MANCHES_POSSIBLES = [1, 3, 5, 7] as const;
 export const VIES_POSSIBLES = [0, 1, 3, 5, 8] as const;
-/** Secondes pour écrire un exemple, le poser à son tour, et ranger ensemble. */
+/** Secondes pour écrire un exemple, et pour voter la place d'un linge. */
 export const DUREES = {
-  tranquille: { ecriture: 90, pose: 45, rangement: 180 },
-  vif: { ecriture: 40, pose: 20, rangement: 75 },
+  tranquille: { ecriture: 90, vote: 45 },
+  vif: { ecriture: 40, vote: 25 },
 } as const;
 
 export interface Joueur {
@@ -118,10 +115,13 @@ export interface Manche {
   linge: Vetement[];
   /** Les vêtements étendus, de gauche à droite. */
   fil: number[];
-  /** `pose: 'tour'` : les vêtements, dans l'ordre où on les étend. */
+  /** Les vêtements, dans l'ordre où chacun les propose. */
   tour: number[];
-  /** Chaque accord vaut pour l'ordre du fil au moment où on l'a donné. */
-  accords: { id: number; fil: string }[];
+  /**
+   * Phase `vote` : qui a voté quelle place pour le linge en attente, dans l'ordre d'arrivée.
+   * Le premier avis départage les égalités.
+   */
+  votes: { id: number; avant: number | null }[];
   /** Ceux que ce thème n'inspire pas. */
   envies: number[];
   /** Ceux qui ont ouvert leur étiquette : la table voit qui réfléchit déjà. */
@@ -146,11 +146,8 @@ export type Action =
   | { t: 'ecrire'; v: number; texte: string }
   /** D'autres mots de la réserve pour ce vêtement. */
   | { t: 'autres'; v: number }
-  /** Pose le vêtement juste avant un autre ; `null` : au bout du fil. */
-  | { t: 'deplacer'; v: number; avant: number | null }
-  /** À son tour : le vêtement est bien là. */
-  | { t: 'poser' }
-  | { t: 'accord'; oui: boolean }
+  /** Phase `vote` : je mets le linge en attente juste avant un autre ; `null` : au bout du fil. */
+  | { t: 'voter'; avant: number | null }
   /** Ce thème ne m'inspire pas. */
   | { t: 'envie'; oui: boolean }
   /** J'ai lu mon nombre. */
@@ -177,7 +174,6 @@ export function relireOptions(brut: unknown, estSujet: (id: string) => boolean =
     corse: oui(o.corse, d.corse),
     regain: oui(o.regain, d.regain),
     reponses: dans(['libres', 'mots'] as const, o.reponses, d.reponses),
-    pose: dans(['ensemble', 'tour'] as const, o.pose, d.pose),
     temps: dans(['libre', 'tranquille', 'vif'] as const, o.temps, d.temps),
     sujets: sujets.slice(0, 700),
   };
@@ -310,8 +306,8 @@ function distribuer(p: Partie, sujet: Sujet, numero: number): Partie {
     participants: ids,
     linge,
     fil: [],
-    tour: p.options.pose === 'tour' ? linge.map((v) => v.id) : [],
-    accords: [],
+    tour: linge.map((v) => v.id),
+    votes: [],
     envies: [],
     lus: [],
     bilan: null,
@@ -341,25 +337,30 @@ const present = (p: Partie, id: number): boolean => p.joueurs.some((j) => j.id =
 /** Ceux qui jouent cette manche et sont encore là. */
 export const enJeu = (p: Partie): number[] => p.manche.participants.filter((id) => present(p, id));
 const vetement = (p: Partie, v: number): Vetement => p.manche.linge.find((x) => x.id === v) ?? refuser('Ce vêtement n’est plus là.');
-const cleFil = (m: Manche): string => m.fil.join(' ');
 
 /** À partir de combien d'envies on change de thème : la moitié de la table. */
 export const seuilEnvies = (p: Partie): number => Math.max(1, Math.ceil(enJeu(p).length / 2));
 export const veutChanger = (p: Partie): boolean => peutChanger(p) && p.manche.envies.filter((id) => present(p, id)).length >= seuilEnvies(p);
 
-/** `pose: 'tour'` : le vêtement qu'on est en train d'écrire ou de poser. */
+/** Le linge qu'on attend de proposer (`ecriture`) ou de placer (`vote`). */
 export function courant(p: Partie): number | null {
-  if (p.phase === 'pose') return p.manche.fil.find((v) => v === p.manche.tour[0]) ?? null;
-  return p.phase === 'ecriture' ? (p.manche.tour[0] ?? null) : null;
+  return p.phase === 'ecriture' || p.phase === 'vote' ? (p.manche.tour[0] ?? null) : null;
 }
 
 /** Ceux dont on attend quelque chose. */
 export function attendus(p: Partie): number[] {
   const m = p.manche;
-  const c = courant(p);
-  if (c !== null) return [vetement(p, c).de];
-  if (p.phase === 'ecriture') return enJeu(p).filter((id) => m.linge.some((v) => v.de === id && v.texte === null));
-  if (p.phase === 'rangement') return enJeu(p).filter((id) => !m.accords.some((a) => a.id === id && a.fil === cleFil(m)));
+  if (p.phase === 'vote') {
+    const c = courant(p);
+    if (c === null) return [];
+    const de = vetement(p, c).de;
+    return enJeu(p).filter((id) => id !== de && !m.votes.some((x) => x.id === id));
+  }
+  if (p.phase === 'ecriture') {
+    const c = courant(p);
+    if (c !== null) return [vetement(p, c).de];
+    return enJeu(p).filter((id) => m.linge.some((v) => v.de === id && v.texte === null));
+  }
   return [];
 }
 
@@ -385,21 +386,13 @@ export function jouer(avant: Partie, id: number, action: Action): Partie {
       v.page = (v.page + 1) % Math.max(1, Math.ceil(v.mots.length / MOTS_PAR_PAGE));
       return p;
     }
-    case 'deplacer': {
-      if (p.phase !== 'rangement' && !(p.phase === 'pose' && courant(p) === action.v && vetement(p, action.v).de === id)) refuser('Ce n’est pas le moment de déplacer ce linge.');
-      if (!m.fil.includes(action.v)) refuser('Ce vêtement n’est plus là.');
-      m.fil = placer(m.fil, action.v, action.avant);
-      return p;
-    }
-    case 'poser':
-      if (p.phase !== 'pose' || !attendus(p).includes(id)) refuser('Ce n’est pas ton tour.');
-      suivant(p);
-      return p;
-    case 'accord': {
-      if (p.phase !== 'rangement') return p;
-      m.accords = m.accords.filter((a) => a.id !== id);
-      if (action.oui) m.accords.push({ id, fil: cleFil(m) });
-      if (attendus(p).length === 0) retourner(p);
+    case 'voter': {
+      if (p.phase !== 'vote' || !attendus(p).includes(id)) refuser('Ce n’est pas le moment de voter.');
+      const c = courant(p)!;
+      if (action.avant !== null && action.avant !== c && !m.fil.includes(action.avant)) refuser('Ce linge n’est plus là.');
+      m.votes = m.votes.filter((x) => x.id !== id);
+      m.votes.push({ id, avant: action.avant });
+      if (attendus(p).length === 0) clore(p, c);
       return p;
     }
     case 'envie':
@@ -431,35 +424,37 @@ export function placer(fil: readonly number[], v: number, avant: number | null):
   return l;
 }
 
-/** Un vêtement vient d'être écrit : on l'étend, ou on attend que tout le monde ait fini. */
+/** Un vêtement vient d'être proposé : en attente au bout du fil, les autres votent sa place. */
 function etendre(p: Partie, v: Vetement): void {
   const m = p.manche;
-  if (m.tour.length > 0) {
-    m.fil.push(v.id);
-    // Le premier vêtement n'a pas à choisir sa place, un linge blanc non plus.
-    if (m.fil.length > 1 && v.texte !== '') p.phase = 'pose';
-    else suivant(p);
-  } else if (attendus(p).length === 0) toutEtendre(p);
-}
-function suivant(p: Partie): void {
-  p.manche.tour.shift();
-  p.phase = 'ecriture';
-  if (p.manche.tour.length === 0) ranger(p);
-}
-function toutEtendre(p: Partie): void {
-  const h = new Hasard(p.rng);
-  // Au hasard : l'ordre des réponses ne raconte rien.
-  p.manche.fil = h.melanger(p.manche.linge.map((v) => v.id));
-  p.rng = h.etat();
-  ranger(p);
-}
-function ranger(p: Partie): void {
-  p.phase = 'rangement';
-  p.manche.accords = [];
-  if (p.manche.fil.length < 2) retourner(p);
+  m.fil.push(v.id);
+  // Le premier linge n'a qu'une place possible : pas de vote.
+  if (m.fil.length > 1) {
+    p.phase = 'vote';
+    m.votes = [];
+  } else {
+    m.tour.shift();
+    if (m.tour.length === 0) retourner(p);
+  }
 }
 
-/** Tout le monde est d'accord : on retourne les étiquettes et on compte les pinces. */
+/** Le vote est complet : la place la plus votée gagne, le premier avis départage les égalités. */
+function clore(p: Partie, v: number): void {
+  const m = p.manche;
+  const decompte = new Map<number | null, number>();
+  let gagnant: number | null = m.votes[0]?.avant ?? null;
+  for (const x of m.votes) {
+    const n = (decompte.get(x.avant) ?? 0) + 1;
+    decompte.set(x.avant, n);
+    if (n > (decompte.get(gagnant) ?? 0)) gagnant = x.avant;
+  }
+  m.fil = placer(m.fil, v, gagnant);
+  m.tour.shift();
+  p.phase = 'ecriture';
+  if (m.tour.length === 0) retourner(p);
+}
+
+/** Le vote est complet : on retourne les étiquettes et on compte les pinces. */
 function retourner(p: Partie): void {
   const m = p.manche;
   const fil = m.fil.map((v) => vetement(p, v));
@@ -485,12 +480,12 @@ export function terminer(avant: Partie): Partie {
 
 /**
  * Le geste attendu ne viendra pas. Temps écoulé : le linge reste blanc sur le fil, à placer
- * au jugé. Personne absente : son linge non écrit est retiré, la table n'a pas à en payer le prix.
+ * au jugé ; le vote pas terminé compte pour « au bout du fil ». Personne absente : son linge
+ * non écrit est retiré, la table n'a pas à en payer le prix.
  */
 export function forcer(avant: Partie, id: number, absent = false): Partie {
   if (!attendus(avant).includes(id)) return avant;
-  if (avant.phase === 'pose') return jouer(avant, id, { t: 'poser' });
-  if (avant.phase === 'rangement') return jouer(avant, id, { t: 'accord', oui: true });
+  if (avant.phase === 'vote') return jouer(avant, id, { t: 'voter', avant: null });
   const p = structuredClone(avant);
   const c = courant(p);
   const vides = p.manche.linge.filter((v) => v.de === id && v.texte === null && (c === null || v.id === c));
@@ -505,15 +500,19 @@ export function forcer(avant: Partie, id: number, absent = false): Partie {
 
 function retirerLinge(p: Partie, ids: readonly number[]): void {
   const m = p.manche;
-  const enMain = courant(p);
+  const enVote = courant(p);
   m.linge = m.linge.filter((v) => !ids.includes(v.id));
   m.fil = m.fil.filter((v) => !ids.includes(v));
-  if (m.tour.length > 0) {
-    m.tour = m.tour.filter((v) => !ids.includes(v));
-    if (p.phase === 'pose' && enMain !== null && ids.includes(enMain)) p.phase = 'ecriture';
-    if (m.tour.length === 0) ranger(p);
-  } else if (p.phase === 'ecriture' && attendus(p).length === 0) toutEtendre(p);
-  else if (p.phase === 'rangement' && m.fil.length < 2) retourner(p);
+  m.tour = m.tour.filter((v) => !ids.includes(v));
+  m.votes = m.votes.filter((x) => !ids.includes(x.id));
+  // Le linge qu'on votait vient de partir : la parole passe au suivant.
+  if (p.phase === 'vote' && enVote !== null && ids.includes(enVote)) p.phase = 'ecriture';
+  if (p.phase === 'vote') {
+    const c = courant(p);
+    if (c === null) p.phase = 'ecriture';
+    else if (attendus(p).length === 0) clore(p, c);
+  }
+  if (p.phase === 'ecriture' && m.tour.length === 0) retourner(p);
 }
 
 /** Quelqu'un s'en va pour de bon, avec son linge. Seul, on ne joue plus. */
@@ -530,7 +529,6 @@ export function quitter(avant: Partie, id: number): Partie {
   if (p.phase === 'bilan' || !p.manche.participants.includes(id)) return p;
   p.manche.envies = p.manche.envies.filter((x) => x !== id);
   retirerLinge(p, p.manche.linge.filter((v) => v.de === id).map((v) => v.id));
-  if ((p.phase as Phase) === 'rangement' && attendus(p).length === 0) retourner(p);
   return p;
 }
 
@@ -572,6 +570,8 @@ export interface VuePartie {
   /** Ce qu'il reste à étendre, chacun son tour. */
   tour: number[];
   attendus: number[];
+  /** Ceux qui ont déjà voté la place du linge en attente. */
+  votes: number[];
   envies: number[];
   lus: number[];
   seuil: number;
@@ -603,6 +603,7 @@ export function vuePour(p: Partie, id: number | null): VuePartie {
     courant: courant(p),
     tour: m.tour,
     attendus: attendus(p),
+    votes: m.votes.map((x) => x.id),
     envies: m.envies,
     lus: m.lus,
     seuil: seuilEnvies(p),
