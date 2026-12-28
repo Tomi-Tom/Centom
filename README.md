@@ -6,7 +6,7 @@ De 2 à 10 joueurs, sur un seul appareil qu'on se passe, ou chacun le sien. Tél
 ordinateur, et on peut mélanger.
 
 - En ligne : https://centom.tombp.fr
-- Statut : construit sur la branche `mobile`, pas encore publié
+- Statut : en ligne
 - Dépôt : https://github.com/Tomi-Tom/Centom
 
 ## Reprendre en 2 minutes
@@ -113,7 +113,7 @@ qui lui correspondent. Ils pèsent 270 Ko et ne se chargent qu'au moment de joue
 
 ## Mise en ligne
 
-- **La page** : projet Vercel `centom`. `VITE_CHANNEL_URL` est posée dans `vercel.json`.
+- **La page** : projet Vercel `centom`, publiée à la main avec `vercel deploy --prod` tant que Vercel n'est pas relié au dépôt. `VITE_CHANNEL_URL` est posée dans `vercel.json`.
 - **Le serveur** : le Worker `centom-salon`, à la main, avec `npm run worker:deploy`
   (après `npx wrangler login` une fois).
 
