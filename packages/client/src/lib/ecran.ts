@@ -1,5 +1,5 @@
 /** Ce que le jeu demande à l'écran : sa forme, sa hauteur vraiment visible, et de rester allumé. */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
 /**
  * Pose `--vue-h` d'après la partie de la page réellement visible : iOS glisse la page sous
@@ -13,6 +13,8 @@ export function useHauteurVisible(): void {
       // Page agrandie avec deux doigts : ce n'est pas un clavier.
       if (Math.abs(v.scale - 1) > 0.01) return;
       document.documentElement.style.setProperty('--vue-h', `${Math.round(v.height)}px`);
+      // Clavier ouvert sur un téléphone debout : on ne garde que ce qui sert à écrire.
+      document.documentElement.toggleAttribute('data-clavier', v.height < 440 && v.width < 560);
     };
     mesurer();
     v.addEventListener('resize', mesurer);
@@ -60,7 +62,7 @@ export function useMedia(requete: string): boolean {
 
 /**
  * Trois formes : `poche` (debout, téléphone ou tablette), `couche` (téléphone couché) et
- * `table` (ordinateur, tablette couchée), où l'on voit toute la table.
+ * `table` (ordinateur, tablette couchée), où l'on voit toute la rue.
  */
 export type Forme = 'poche' | 'couche' | 'table';
 let forme: Forme = 'poche';
@@ -72,7 +74,7 @@ function mesurer(): void {
   const haut = window.matchMedia('(min-height: 560px)').matches;
   const couche = window.matchMedia('(orientation: landscape) and (max-height: 559px) and (min-width: 560px)').matches;
   // Le clavier d'une tablette réduit la page : la composition ne change pas sous celui qui écrit.
-  if (window.innerWidth === largeur && document.activeElement instanceof HTMLInputElement) return;
+  if (window.innerWidth === largeur && (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)) return;
   largeur = window.innerWidth;
   forme = large && haut ? 'table' : couche ? 'couche' : 'poche';
   document.documentElement.dataset.forme = forme;
@@ -98,9 +100,6 @@ export const useForme = (): Forme =>
     },
   );
 
-/** Un petit téléphone debout : la même limite que dans `table.css`. */
-export const useCourt = (): boolean => useMedia('(max-height: 700px) and (orientation: portrait)');
-
 /** Une vraie souris, donc sans doute un clavier : les raccourcis s'écrivent sur les boutons. */
 export function useClavier(): boolean {
   const souris = useMedia('(hover: hover) and (pointer: fine)');
@@ -116,4 +115,20 @@ export function vibrer(motif: number | number[]): void {
   } catch {
     // Jamais indispensable.
   }
+}
+
+/** La taille d'une boîte, suivie quand elle change. */
+export function useTaille<E extends HTMLElement>(): [RefObject<E | null>, number, number] {
+  const ref = useRef<E>(null);
+  const [[w, h], setTaille] = useState<[number, number]>([0, 0]);
+  useLayoutEffect(() => {
+    const e = ref.current;
+    if (!e) return;
+    const lire = () => setTaille([e.clientWidth, e.clientHeight]);
+    lire();
+    const o = new ResizeObserver(lire);
+    o.observe(e);
+    return () => o.disconnect();
+  }, []);
+  return [ref, w, h];
 }

@@ -1,4 +1,4 @@
-/** Entrer en ligne : son prénom, puis ouvrir une table ou en rejoindre une avec son code. */
+/** Entrer en ligne : son prénom, puis ouvrir une partie ou en rejoindre une avec son code. */
 import { NOM_MAX } from '@centom/engine';
 import { normaliserCode } from '@centom/server/protocole';
 import { useState, type FormEvent } from 'react';
@@ -7,7 +7,7 @@ import { ecrireNom, lireNom } from '../en-ligne/memoire.js';
 import { typo } from '../lib/textes.js';
 import { Bouton } from './Bouton.js';
 
-/** `code` à `null` : ouvrir une table. */
+/** `code` à `null` : ouvrir une partie. */
 export interface Entree {
   nom: string;
   code: string | null;
@@ -39,16 +39,16 @@ export function Porte({ invite = null, occupe = false, message = null, surEntrer
         <input name="prenom" value={nom} maxLength={NOM_MAX} onChange={(e) => setNom(e.target.value)} autoComplete="off" autoCapitalize="words" spellCheck={false} />
       </label>
       {invite === null && (
-        <Bouton s={1} disabled={occupe} onClick={() => entrer(false)}>
-          Ouvrir une table
+        <Bouton disabled={occupe} onClick={() => entrer(false)}>
+          Ouvrir une partie
         </Bouton>
       )}
       <div className="rejoindre">
         <label className="champ">
-          <span>{invite ? 'Le code de la table' : 'Ou le code d’une table'}</span>
+          <span>{invite ? 'Le code de la partie' : 'Ou le code d’une partie'}</span>
           <input name="code" value={code} maxLength={8} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="KZQB" autoComplete="off" autoCapitalize="characters" spellCheck={false} enterKeyHint="go" />
         </label>
-        <Bouton genre={invite ? 'crayon' : 'papier'} s={1} type="submit" disabled={occupe} onClick={(e) => { e.preventDefault(); entrer(true); }}>
+        <Bouton genre={invite ? 'tisse' : 'ruban'} type="submit" disabled={occupe} onClick={(e) => { e.preventDefault(); entrer(true); }}>
           Rejoindre
         </Bouton>
       </div>

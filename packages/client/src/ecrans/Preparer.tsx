@@ -1,22 +1,26 @@
-/** Mettre la table sur un seul appareil : qui est là, avec quel crayon, et la carte. */
+/** Un seul appareil : qui joue, dans quel tissu, et les réglages. */
 import { ErreurCentom, JOUEURS_MAX, JOUEURS_MIN, NOM_MAX, cleNom, type Options } from '@centom/engine';
-import { useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { Bouton } from '../composants/Bouton.js';
 import { Cadre } from '../composants/Cadre.js';
-import { Carte } from '../composants/Carte.js';
-import { Mots } from '../composants/Mots.js';
-import { Signe } from '../composants/Signe.js';
+import { Echantillon } from '../composants/Echantillon.js';
+import { Reglages } from '../composants/Reglages.js';
+import type { Voisin } from '../composants/Rue.js';
+import { Themes } from '../composants/Themes.js';
 import { useForme } from '../lib/ecran.js';
-import { useRetour } from '../lib/retour.js';
 import { ecrireConvives, ecrireOptions, lireConvives, lireOptions, type Convive } from '../lib/memoire.js';
-import { SIGNES } from '../lib/signes.js';
+import { useRetour } from '../lib/retour.js';
+import { TISSUS } from '../lib/tissus.js';
 import { pluriel, typo } from '../lib/textes.js';
 
+/** On propose trois lignes : à deux on en laisse une vide, à dix on en ajoute. */
+const LIGNES = 3;
+
 const libre = (l: readonly Convive[], depuis = 0): number => {
-  for (let k = 0; k < SIGNES.length; k++) {
-    const s = (depuis + k) % SIGNES.length;
-    if (!l.some((c) => c.signe === s)) return s;
+  for (let k = 0; k < TISSUS.length; k++) {
+    const s = (depuis + k) % TISSUS.length;
+    if (!l.some((c) => c.tissu === s)) return s;
   }
   return depuis;
 };
@@ -24,11 +28,11 @@ const libre = (l: readonly Convive[], depuis = 0): number => {
 export function Preparer({ surJouer, surRetour }: { surJouer: (l: Convive[], o: Options) => Promise<void>; surRetour: () => void }) {
   const [convives, setConvives] = useState<Convive[]>(() => {
     const l = lireConvives();
-    while (l.length < JOUEURS_MIN) l.push({ nom: '', signe: libre(l) });
+    while (l.length < LIGNES) l.push({ nom: '', tissu: libre(l, 1) });
     return l;
   });
   const [options, setOptions] = useState(lireOptions);
-  const [mots, setMots] = useState(false);
+  const [themes, setThemes] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   const grand = useForme() === 'table';
@@ -44,16 +48,18 @@ export function Preparer({ surJouer, surRetour }: { surJouer: (l: Convive[], o: 
   };
   const vers = (i: number) => window.setTimeout(() => liste.current?.querySelectorAll('input')[i]?.focus(), 0);
   const ajouter = () => {
-    setConvives((l) => (l.length < JOUEURS_MAX ? [...l, { nom: '', signe: libre(l) }] : l));
+    setConvives((l) => (l.length < JOUEURS_MAX ? [...l, { nom: '', tissu: libre(l, 1) }] : l));
     vers(convives.length);
   };
   const presents = convives.filter((c) => c.nom.trim() !== '');
+  // Sur grand écran, chacun apparaît à sa fenêtre dès qu'on écrit son prénom.
+  const voisins = useMemo<Voisin[]>(() => presents.map((c, i) => ({ id: i, nom: c.nom.trim(), t: c.tissu })), [JSON.stringify(presents)]);
   const jouer = async (e?: FormEvent) => {
     e?.preventDefault();
     const cles = presents.map((c) => cleNom(c.nom));
     const double = cles.findIndex((c, i) => cles.indexOf(c) !== i);
     if (presents.length < JOUEURS_MIN) return setErreur(`Il faut être au moins ${JOUEURS_MIN} : il manque ${pluriel(JOUEURS_MIN - presents.length, 'prénom')}.`);
-    if (double >= 0) return setErreur(`Deux « ${presents[double]!.nom.trim()} » à la table : change un des deux prénoms.`);
+    if (double >= 0) return setErreur(`Il y a deux « ${presents[double]!.nom.trim()} » : change un des deux prénoms.`);
     setErreur(null);
     setOccupe(true);
     ecrireConvives(presents);
@@ -61,28 +67,26 @@ export function Preparer({ surJouer, surRetour }: { surJouer: (l: Convive[], o: 
       await surJouer(presents, options);
     } catch (x) {
       setOccupe(false);
-      setErreur(x instanceof ErreurCentom ? x.message : 'Les mots ne sont pas arrivés. Vérifie ta connexion et réessaie.');
+      setErreur(x instanceof ErreurCentom ? x.message : 'Les thèmes ne sont pas arrivés. Vérifie ta connexion et réessaie.');
     }
   };
   return (
-    <Cadre className="salle" surRetour={surRetour}>
+    <Cadre className="salle" surRetour={surRetour} voisins={voisins}>
       <main>
         <form className="registre" onSubmit={(e) => void jouer(e)}>
-          <div className="registre-tete">
-            <h1>{typo('Qui est à table ?')}</h1>
-            <p className="aide">Dans l’ordre où vous êtes assis. {grand ? 'Clique sur une assiette' : 'Touche un crayon'} pour en changer.</p>
-          </div>
-          <ol ref={liste} data-n={convives.length}>
+          <h1>{typo('Qui étend le linge ?')}</h1>
+          <p className="aide">{typo(`De ${JOUEURS_MIN} à ${JOUEURS_MAX}. ${grand ? 'Clique sur' : 'Touche'} un tissu pour en changer.`)}</p>
+          <ol ref={liste}>
             {convives.map((c, i) => (
-              <li key={i} data-long={c.nom.length > 10 || undefined}>
-                <button type="button" className="pot" onClick={() => changer(i, { signe: libre(convives, c.signe + 1) })} aria-label={`Crayon ${SIGNES[c.signe]!.nom}. En changer.`}>
-                  <Signe s={c.signe} />
+              <li key={i}>
+                <button type="button" className="choisir-tissu" onClick={() => changer(i, { tissu: libre(convives, c.tissu + 1) })} aria-label={`Tissu ${TISSUS[c.tissu]!.nom}. En changer.`}>
+                  <Echantillon t={c.tissu} />
                 </button>
                 <input
                   value={c.nom}
                   maxLength={NOM_MAX}
                   aria-label={`Prénom ${i + 1}`}
-                  placeholder={`Prénom ${i + 1}`}
+                  placeholder={i < JOUEURS_MIN ? `Prénom ${i + 1}` : 'Et encore ?'}
                   autoComplete="off"
                   autoCapitalize="words"
                   spellCheck={false}
@@ -95,43 +99,39 @@ export function Preparer({ surJouer, surRetour }: { surJouer: (l: Convive[], o: 
                     else ajouter();
                   }}
                 />
-                {convives.length > JOUEURS_MIN && (
+                {convives.length > LIGNES && (
                   <button type="button" className="oter" aria-label={`Retirer ${c.nom || `le prénom ${i + 1}`}`} onClick={() => setConvives((l) => l.filter((_, k) => k !== i))}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M5 6 C10 11 14 14 19 19 M19 5 C14 10 10 14 5 19" />
-                    </svg>
+                    <Croix />
                   </button>
                 )}
               </li>
             ))}
-            {grand &&
-              Array.from({ length: JOUEURS_MAX - convives.length }, (_, i) => (
-                <li key={`vide${i}`} className="vide">
-                  <button type="button" onClick={ajouter} aria-label="Ajouter une chaise">
-                    <span aria-hidden="true">+</span>
-                  </button>
-                </li>
-              ))}
           </ol>
-          {!grand && convives.length < JOUEURS_MAX && (
+          {convives.length < JOUEURS_MAX && (
             <button type="button" className="lien" onClick={ajouter}>
-              Ajouter une chaise
+              Ajouter quelqu’un
             </button>
           )}
         </form>
-        <Carte options={options} surOptions={regler} joueurs={Math.max(presents.length, JOUEURS_MIN)} surMots={() => setMots(true)} />
+        <Reglages options={options} surOptions={regler} joueurs={presents.length} surThemes={() => setThemes(true)} />
         <div className="depart">
           {erreur && (
             <p className="erreur" role="alert">
               {typo(erreur)}
             </p>
           )}
-          <Bouton s={0} onClick={() => void jouer()} disabled={occupe}>
-            Distribuer les additions
+          <Bouton onClick={() => void jouer()} disabled={occupe}>
+            Tendre le fil
           </Bouton>
         </div>
       </main>
-      {mots && <Mots options={options} surOptions={regler} surFermer={() => setMots(false)} />}
+      {themes && <Themes options={options} surOptions={regler} surFermer={() => setThemes(false)} />}
     </Cadre>
   );
 }
+
+export const Croix = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M6 6 L18 18 M18 6 L6 18" />
+  </svg>
+);

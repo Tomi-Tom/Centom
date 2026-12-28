@@ -1,20 +1,20 @@
 /**
- * L'accueil : la nappe. Le nom du jeu s'y écrit une ligne par personne, un vélo aussi, et
- * l'on peut gribouiller dessus tout de suite, comme en attendant le plat.
+ * L'accueil : le nom du jeu taillé dans six tissus et pendu au fil. Dessous, le jeu en trois
+ * vêtements : d'abord les exemples, puis le vent les retourne et l'on voit les nombres.
  */
 import { LienArcade } from '@tombp/arcade';
-import type { Trait } from '@centom/engine';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Bouton } from '../composants/Bouton.js';
+import { Bout } from '../composants/Bouts.js';
 import { Cadre } from '../composants/Cadre.js';
-import { Feuille } from '../composants/Feuille.js';
+import { Cordes } from '../composants/Fil.js';
+import { Linge, Pince } from '../composants/Linge.js';
 import { Porte, type Entree } from '../composants/Porte.js';
-import { useForme } from '../lib/ecran.js';
-import { POINT_DU_I, enseigne, velo } from '../lib/enseigne.js';
-import { lireDecale } from '../lib/memoire.js';
+import { mouvementReduit, useForme, useTaille } from '../lib/ecran.js';
+import { sons } from '../lib/sons.js';
+import { motif, tissu } from '../lib/tissus.js';
 import { typo } from '../lib/textes.js';
-import { TraitVif } from '../lib/vif.js';
 
 export interface Reprise {
   titre: string;
@@ -22,40 +22,33 @@ export interface Reprise {
   reprendre: () => void;
 }
 
-const identite = (i: number) => i;
-const GRIBOUILLIS_MAX = 24;
+const LETTRES = [
+  ['C', 1],
+  ['e', 2],
+  ['n', 5],
+  ['t', 4],
+  ['o', 3],
+  ['m', 6],
+] as const;
 
-export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surMots }: { reprises: Reprise[]; surLocal: () => void; surEnLigne: (e: Entree | null) => void; surRegles: () => void; surMots: () => void }) {
+const EXEMPLES = [
+  { texte: 'Hamster', nombre: 4, t: 4 },
+  { texte: 'Oie vexée', nombre: 38, t: 0 },
+  { texte: 'Sanglier', nombre: 67, t: 2 },
+  { texte: 'Hippopotame', nombre: 96, t: 1 },
+] as const;
+
+export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surThemes }: { reprises: Reprise[]; surLocal: () => void; surEnLigne: (e: Entree | null) => void; surRegles: () => void; surThemes: () => void }) {
   const table = useForme() === 'table';
-  const depart = useMemo(() => [...enseigne(), ...velo()], []);
-  const [ajoutes, setAjoutes] = useState<Trait[]>([]);
-  const traits = useMemo(() => [...depart, ...ajoutes], [depart, ajoutes]);
-  const vif = useMemo(() => new TraitVif(), []);
-  /** La question n'arrive qu'une fois le dessin fini : le crayon ne passe jamais dessus. */
-  const [fini, setFini] = useState(false);
-  const crayon = useRef(6);
-  const [main, setMain] = useState(7);
-  const etat = useSyncExternalStore(vif.abonner, vif.etat);
-  useEffect(() => {
-    if (!vif.leve || vif.de === null) return;
-    const t: Trait = { joueur: vif.de, tour: 1, points: [...vif.points] };
-    setAjoutes((l) => [...l.slice(-GRIBOUILLIS_MAX), t]);
-    crayon.current = (crayon.current + 1) % 12;
-    setMain((crayon.current + 1) % 12);
-  }, [etat, vif]);
-  const prise = useMemo(() => ({ id: main, signe: main, encre: 'moyenne' as const, decale: lireDecale() }), [main]);
   return (
-    <Cadre className="accueil" verre gauche={<LienArcade id="TBP-017" />}>
+    <Cadre className="accueil" gauche={<LienArcade id="TBP-017" />}>
       <main>
-        <h1 className="sr-only">Centom</h1>
-        <div className="centre">
-          <Feuille traits={traits} signeDe={identite} vif={vif} main={prise} rejeu={1} cadence={300} surRejeu={(i) => setFini(i === null)} legende="Centom, écrit au crayon, une couleur par lettre. Dessous, un vélo dessiné à plusieurs, et un sourire qui n’a rien à y faire.">
-            <Goutte />
-            <p className="question" data-la={fini || undefined}>{typo('Et qui n’avait pas le mot ?')}</p>
-          </Feuille>
-        </div>
+        <h1 className="enseigne" aria-label="Centom">
+          <Enseigne />
+        </h1>
+        <Demonstration nombre={table ? 4 : 3} />
         <div className="menu-accueil">
-          <p className="pitch">{typo('Tout le monde dessine le même mot, une ligne chacun. Sauf quelqu’un, qui n’a pas le mot.')}</p>
+          <p className="pitch">{typo('Chacun a un nombre secret, de 1 à 100. Donnez un exemple à sa hauteur, sans dire de chiffre, puis rangez tout sur le fil.')}</p>
           {reprises.map((r) => (
             <button key={r.titre} type="button" className="reprise" onClick={r.reprendre}>
               <strong>{r.titre}</strong>
@@ -63,26 +56,21 @@ export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surMots }: 
             </button>
           ))}
           {table ? (
-            <>
+            <div className="deux-voies">
               <section>
                 <h2>Autour de cet écran</h2>
-                <p>On se passe la souris, de 3 à 12.</p>
-                <Bouton s={0} onClick={surLocal}>
-                  Mettre la table
-                </Bouton>
+                <p>De 2 à 10, on se passe la souris pour lire son nombre et on range tous ensemble.</p>
+                <Bouton onClick={surLocal}>Jouer ici</Bouton>
               </section>
               <section>
                 <h2>Chacun le sien</h2>
-                <p>Ordinateurs et téléphones ensemble.</p>
                 <Porte surEntrer={surEnLigne} />
               </section>
-            </>
+            </div>
           ) : (
             <div className="deux-voies">
-              <Bouton s={0} onClick={surLocal}>
-                Sur un seul téléphone
-              </Bouton>
-              <Bouton s={1} onClick={() => surEnLigne(null)}>
+              <Bouton onClick={surLocal}>Sur un seul téléphone</Bouton>
+              <Bouton t={5} onClick={() => surEnLigne(null)}>
                 Chacun le sien
               </Bouton>
             </div>
@@ -91,8 +79,8 @@ export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surMots }: 
             <button type="button" className="lien" onClick={surRegles}>
               Comment on joue
             </button>
-            <button type="button" className="lien" onClick={surMots}>
-              Les mots
+            <button type="button" className="lien" onClick={surThemes}>
+              Les thèmes
             </button>
           </nav>
         </div>
@@ -101,10 +89,69 @@ export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surMots }: 
   );
 }
 
-/** Le point du i. */
-const Goutte = () => (
-  <svg className="goutte" viewBox="0 0 40 40" aria-hidden="true" style={{ left: `${POINT_DU_I.x * 100}%`, top: `${POINT_DU_I.y * 100}%` }}>
-    <path d="M20 5 C28 4 35 12 34 21 C34 30 27 35 19 34 C10 34 5 27 6 19 C7 11 12 6 20 5 Z" fill="#8c1c3f" opacity=".88" />
-    <path d="M20 10 C26 10 30 15 29 21 C28 27 24 30 19 29" fill="none" stroke="#c65a7c" strokeWidth="2" strokeLinecap="round" />
+/** Six lettres de tissu, chacune tenue par sa pince. */
+const Enseigne = () => (
+  <svg viewBox="0 0 640 210" aria-hidden="true">
+    <path d="M-900 22 Q320 50 1540 22" fill="none" stroke="#17334a" strokeOpacity=".3" strokeWidth="7" />
+    <path d="M-900 21 Q320 49 1540 21" fill="none" stroke="#fff8e8" strokeWidth="4" />
+    {LETTRES.map(([l, t], i) => {
+      const x = [74, 183, 282, 372, 455, 567][i]!;
+      const y = 33 + [0, 2, 3, 3, 2, 0][i]!;
+      return (
+        <g key={l} className="lettre" style={{ transformOrigin: `${x}px ${y}px`, animationDelay: `${i * 0.12}s` }}>
+          <text x={x} y={y + 138} textAnchor="middle" fontSize={l === 'C' ? 178 : 170} fill={motif(t)} stroke={tissu(t).fil} strokeWidth="3" strokeLinejoin="round" paintOrder="stroke">
+            {l}
+          </text>
+          <g transform={`translate(${x - (l === 't' ? 4 : 0)} ${y - 12 + (l === 'C' ? 0 : l === 't' ? 4 : 26)}) scale(1.35)`}>
+            <Pince x={0} />
+          </g>
+        </g>
+      );
+    })}
   </svg>
 );
+
+function Demonstration({ nombre }: { nombre: number }) {
+  const [boite, W, H] = useTaille<HTMLDivElement>();
+  const l = nombre === 4 ? EXEMPLES : EXEMPLES.filter((e) => e.texte !== 'Sanglier');
+  const [tournes, setTournes] = useState<ReadonlySet<number>>(new Set());
+  useEffect(() => {
+    // Une seule fois, l'un après l'autre : l'exemple d'abord, le nombre ensuite.
+    const minuteurs = EXEMPLES.map((_, i) => window.setTimeout(() => setTournes((s) => new Set([...s, i])), (mouvementReduit() ? 0 : 1700) + i * 420));
+    return () => minuteurs.forEach((m) => window.clearTimeout(m));
+  }, []);
+  const cw = W / l.length;
+  const w = Math.floor(Math.min(cw - 10, 230, H * 1.35));
+  const h = Math.floor(Math.min(H - 12, w * 0.95));
+  return (
+    <div className="demo">
+      <p className="demo-titre">Animaux</p>
+      <Bout texte="le plus inoffensif" />
+      <Bout cent texte="le plus dangereux" />
+      <div className="demo-fil" ref={boite}>
+        {W > 0 && <Cordes W={W} H={H} cordes={[{ y: 9, creux: 5 }]} />}
+        {w > 0 &&
+          h > 30 &&
+          l.map((e, i) => (
+            <button
+              key={e.texte}
+              type="button"
+              className="place"
+              style={{ width: w, height: h, transform: `translate(${cw * i + (cw - w) / 2}px, ${[0, 4, 4, 0][i]}px)` }}
+              aria-label={`${e.texte}, ${e.nombre}`}
+              onClick={() => {
+                sons.retourner(e.nombre);
+                setTournes((s) => {
+                  const t = new Set(s);
+                  if (!t.delete(i)) t.add(i);
+                  return t;
+                });
+              }}
+            >
+              <Linge id={i} t={e.t} w={w} h={h} texte={e.texte} nombre={e.nombre} retourne={tournes.has(i)} mini={14} coupe={h < 92 ? 'torchon' : (['tee', 'torchon', 'debardeur', 'drap'] as const)[i]!} />
+            </button>
+          ))}
+      </div>
+    </div>
+  );
+}

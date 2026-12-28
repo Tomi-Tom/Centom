@@ -1,4 +1,4 @@
-/** Une feuille de papier posée par-dessus la table : règles, réglages, question. Échap ou retour la ferme. */
+/** Un drap tendu par-dessus la rue : règles, thèmes, pause. Échap ou retour la ferme. */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { useRetour } from '../lib/retour.js';

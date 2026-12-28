@@ -1,26 +1,24 @@
-/** Le bouton principal est un crayon : on le prend, il écrit. Le bouton discret est un bout de papier. */
+/** Le bouton principal est une étiquette tissée, cousue sur ses quatre côtés. Le bouton discret, un ruban de coton. */
 import type { ButtonHTMLAttributes, CSSProperties } from 'react';
 
 import { useClavier } from '../lib/ecran.js';
-import { signe } from '../lib/signes.js';
+import { tissu } from '../lib/tissus.js';
 
 export interface BoutonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  genre?: 'crayon' | 'papier';
-  /** Le crayon de qui. */
-  s?: number;
+  genre?: 'tisse' | 'ruban';
+  /** Le tissu de qui : son bouton prend sa couleur. */
+  t?: number | undefined;
   /** La touche qui fait la même chose, écrite dessus quand il y a un clavier. */
-  touche?: string;
+  touche?: string | undefined;
 }
 
-export function Bouton({ genre = 'crayon', s = 0, touche, className = '', children, ...reste }: BoutonProps) {
+export function Bouton({ genre = 'tisse', t, touche, className = '', children, ...reste }: BoutonProps) {
   const clavier = useClavier();
-  const c = signe(s);
+  const s = t === undefined ? null : tissu(t);
   return (
-    <button type="button" className={`bouton ${genre} ${className}`} style={{ '--cire': c.couleur, '--cire-fonce': c.fonce } as CSSProperties} {...reste}>
-      <span className="bouton-corps">
-        <span className="bouton-texte">{children}</span>
-        {touche && clavier && <kbd>{touche}</kbd>}
-      </span>
+    <button type="button" className={`bouton ${genre} ${className}`} style={s ? ({ '--corps': s.corps, '--sur': s.encre, '--couture': s.encre, '--pli': s.fil } as CSSProperties) : undefined} {...reste}>
+      <span className="bouton-texte">{children}</span>
+      {touche && clavier && <kbd>{touche}</kbd>}
     </button>
   );
 }

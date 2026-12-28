@@ -1,9 +1,9 @@
 /**
  * Ce que l'appareil garde : l'écran où l'on était, la partie sur un seul appareil, les
- * prénoms, les réglages. La partie contient le mot, mais rien ne l'affiche au retour :
- * il faut toujours maintenir son addition pour le lire.
+ * prénoms, les réglages. La partie contient les nombres, mais rien ne les affiche au retour :
+ * il faut toujours maintenir son étiquette pour les lire.
  */
-import { NOM_MAX, nettoyer, relireOptions, type Options, type Partie } from '@centom/engine';
+import { JOUEURS_MAX, NOM_MAX, nettoyer, relireOptions, type Options, type Partie } from '@centom/engine';
 
 export type Ecran = 'accueil' | 'local' | 'en-ligne';
 
@@ -32,35 +32,31 @@ export const ecrireEcran = (e: Ecran): void => ecrire('ecran', e, 'sessionStorag
 
 export function lirePartie(): Partie | null {
   const p = lire<Partie>('partie');
-  const saine = p?.version === 1 && Array.isArray(p.joueurs) && typeof p.manche === 'object' && Array.isArray(p.manche?.traits);
+  const saine = p?.version === 1 && Array.isArray(p.joueurs) && typeof p.manche === 'object' && Array.isArray(p.manche?.linge);
   return saine && p.phase !== 'fin' ? p : null;
 }
 export const ecrirePartie = (p: Partie | null): void => ecrire('partie', p);
 
 export interface Convive {
   nom: string;
-  signe: number;
+  tissu: number;
 }
 export function lireConvives(): Convive[] {
   const l = lire<Convive[]>('convives');
   if (!Array.isArray(l)) return [];
   return l
-    .filter((c) => typeof c?.nom === 'string' && Number.isInteger(c.signe) && c.signe >= 0 && c.signe < 12)
-    .map((c) => ({ nom: nettoyer(c.nom, NOM_MAX), signe: c.signe }))
-    .slice(0, 12);
+    .filter((c) => typeof c?.nom === 'string' && Number.isInteger(c.tissu) && c.tissu >= 0 && c.tissu < JOUEURS_MAX)
+    .map((c) => ({ nom: nettoyer(c.nom, NOM_MAX), tissu: c.tissu }))
+    .slice(0, JOUEURS_MAX);
 }
 export const ecrireConvives = (l: Convive[]): void => ecrire('convives', l);
 
 export const lireOptions = (): Options => relireOptions(lire('options'));
 export const ecrireOptions = (o: Options): void => ecrire('options', o);
 
-/** Les mots de la soirée : oubliés le lendemain. */
+/** Les thèmes et les mots de la soirée : oubliés le lendemain. */
 export function lireSortis(): string[] {
   const s = lire<{ le: number; mots: string[] }>('sortis');
   return s && Array.isArray(s.mots) && Date.now() - s.le < 12 * 3600_000 ? s.mots : [];
 }
 export const ecrireSortis = (mots: string[]): void => ecrire('sortis', { le: Date.now(), mots: mots.slice(-3000) });
-
-/** Au doigt, la mine dépasse au-dessus de la main : on voit ce qu'on trace. */
-export const lireDecale = (): boolean => lire<boolean>('decale') ?? true;
-export const ecrireDecale = (v: boolean): void => ecrire('decale', v);

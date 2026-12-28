@@ -2,9 +2,10 @@ import type { Partie } from '@centom/engine';
 import { Rideau } from '@tombp/arcade';
 import { useState } from 'react';
 
-import { Mots } from './composants/Mots.js';
+import { Motifs } from './composants/Motifs.js';
 import type { Entree } from './composants/Porte.js';
 import { Regles } from './composants/Regles.js';
+import { Themes } from './composants/Themes.js';
 import { Accueil, type Reprise } from './ecrans/Accueil.js';
 import { JeuLocal } from './ecrans/JeuLocal.js';
 import { codeInvite } from './en-ligne/adresse.js';
@@ -28,7 +29,7 @@ export function App() {
   useForme();
   const [{ ecran, reprise }, setOu] = useState(depart);
   const [entree, setEntree] = useState<Entree | null>(null);
-  const [feuillet, setFeuillet] = useState<'regles' | 'mots' | null>(null);
+  const [feuillet, setFeuillet] = useState<'regles' | 'themes' | null>(null);
   const [options, setOptions] = useState(lireOptions);
 
   const aller = (e: Ecran, p: Partie | null = null, vers: Entree | null = null) => {
@@ -47,16 +48,17 @@ export function App() {
     const place = lirePlace();
     const reprises: Reprise[] = [];
     if (partie) reprises.push({ titre: 'Reprendre la partie', detail: `${liste(partie.joueurs.map((j) => j.nom))}, manche ${partie.manche.numero}`, reprendre: () => aller('local', partie) });
-    if (place) reprises.push({ titre: `Revenir à la table ${place.code}`, detail: 'Ta place est peut-être encore gardée.', reprendre: () => aller('en-ligne') });
-    contenu = <Accueil reprises={reprises} surLocal={() => aller('local')} surEnLigne={(e) => aller('en-ligne', null, e)} surRegles={() => setFeuillet('regles')} surMots={() => setFeuillet('mots')} />;
+    if (place) reprises.push({ titre: `Revenir à la partie ${place.code}`, detail: 'Ta place est peut-être encore gardée.', reprendre: () => aller('en-ligne') });
+    contenu = <Accueil reprises={reprises} surLocal={() => aller('local')} surEnLigne={(e) => aller('en-ligne', null, e)} surRegles={() => setFeuillet('regles')} surThemes={() => setFeuillet('themes')} />;
   }
   return (
     <>
+      <Motifs />
       <Rideau sens="ouverture" />
       {contenu}
       {feuillet === 'regles' && <Regles surFermer={() => setFeuillet(null)} />}
-      {feuillet === 'mots' && (
-        <Mots
+      {feuillet === 'themes' && (
+        <Themes
           options={options}
           surOptions={(o) => {
             setOptions(o);

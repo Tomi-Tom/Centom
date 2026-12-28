@@ -1,35 +1,43 @@
-/** Les bruits de la table, fabriqués sur place : aucun fichier à charger. */
+/** Les bruits de la rue, fabriqués sur place : aucun fichier à charger. */
 import { bus, contexte, lireVolume } from '@tombp/arcade';
 
 let bruitBlanc: AudioBuffer | null = null;
 
 interface Souffle {
   f: number;
+  /** Où finit le filtre : un souffle qui monte ou qui descend. */
+  vers?: number;
   q: number;
   duree: number;
   gain: number;
   retard?: number;
+  /** Le temps de monter. */
+  montee?: number;
 }
 
 function souffle(ctx: AudioContext, sortie: AudioNode, s: Souffle): void {
   if (!bruitBlanc) {
-    bruitBlanc = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+    bruitBlanc = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = bruitBlanc.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   }
   const t = ctx.currentTime + (s.retard ?? 0);
   const src = ctx.createBufferSource();
   src.buffer = bruitBlanc;
+  src.loop = true;
   const filtre = ctx.createBiquadFilter();
   filtre.type = 'bandpass';
-  filtre.frequency.value = s.f;
+  filtre.frequency.setValueAtTime(s.f, t);
+  if (s.vers) filtre.frequency.exponentialRampToValueAtTime(s.vers, t + s.duree);
   filtre.Q.value = s.q;
   const env = ctx.createGain();
-  env.gain.setValueAtTime(s.gain, t);
+  const montee = s.montee ?? 0.004;
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(s.gain, t + montee);
   env.gain.exponentialRampToValueAtTime(0.0001, t + s.duree);
   src.connect(filtre).connect(env).connect(sortie);
   src.start(t);
-  src.stop(t + s.duree + 0.02);
+  src.stop(t + s.duree + 0.03);
 }
 
 function note(ctx: AudioContext, sortie: AudioNode, f: number, vers: number, duree: number, gain: number, retard = 0, type: OscillatorType = 'triangle'): void {
@@ -58,87 +66,70 @@ function jouer(son: (ctx: AudioContext, sortie: AudioNode) => void): void {
   }
 }
 
-/**
- * Le frottement du crayon : un souffle qui dure tant que la mine avance, plus fort et plus
- * clair quand la main va vite.
- */
-let frottement: { gain: GainNode; filtre: BiquadFilterNode; src: AudioBufferSourceNode } | null = null;
+/** Une gamme de cinq notes : bien rangé, le fil joue une montée. */
+const GAMME = [0, 2, 4, 7, 9];
+const hauteur = (k: number): number => {
+  const i = Math.round(Math.max(0, Math.min(1, k)) * 14);
+  return 220 * 2 ** ((Math.floor(i / 5) * 12 + GAMME[i % 5]!) / 12);
+};
+/** La corde qu'on pince. */
+const corde = (c: AudioContext, s: AudioNode, k: number, gain = 0.2, retard = 0) => {
+  const f = hauteur(k);
+  note(c, s, f, f * 0.998, 0.55, gain, retard, 'triangle');
+  note(c, s, f * 2.01, f * 2, 0.24, gain * 0.3, retard, 'sine');
+};
 
 export const sons = {
-  /** La mine avance : `vitesse` de 0 à 1. */
-  frotter: (vitesse: number) =>
-    jouer((ctx, sortie) => {
-      if (!frottement) {
-        souffle(ctx, sortie, { f: 1200, q: 1, duree: 0.02, gain: 0.0002 });
-        const src = ctx.createBufferSource();
-        src.buffer = bruitBlanc;
-        src.loop = true;
-        const filtre = ctx.createBiquadFilter();
-        filtre.type = 'bandpass';
-        filtre.Q.value = 0.8;
-        const gain = ctx.createGain();
-        gain.gain.value = 0;
-        src.connect(filtre).connect(gain).connect(sortie);
-        src.start();
-        frottement = { gain, filtre, src };
-      }
-      const t = ctx.currentTime;
-      frottement.gain.gain.cancelScheduledValues(t);
-      frottement.gain.gain.setTargetAtTime(0.03 + vitesse * 0.13, t, 0.02);
-      frottement.gain.gain.setTargetAtTime(0, t + 0.07, 0.05);
-      frottement.filtre.frequency.setTargetAtTime(1300 + vitesse * 1900, t, 0.03);
-    }),
-  lever: () => {
-    const f = frottement;
-    frottement = null;
-    if (!f) return;
-    try {
-      f.gain.gain.cancelScheduledValues(0);
-      f.gain.gain.setTargetAtTime(0, f.gain.context.currentTime, 0.03);
-      f.src.stop(f.gain.context.currentTime + 0.25);
-    } catch {
-      // Déjà arrêté.
-    }
-  },
-  /** L'addition qu'on déplie. */
-  papier: () =>
+  /** On décroche un vêtement. */
+  attraper: () =>
     jouer((c, s) => {
-      souffle(c, s, { f: 3600, q: 0.7, duree: 0.09, gain: 0.32 });
-      souffle(c, s, { f: 2300, q: 0.9, duree: 0.13, gain: 0.26, retard: 0.06 });
+      souffle(c, s, { f: 900, vers: 2200, q: 0.8, duree: 0.09, gain: 0.16 });
+      note(c, s, 620, 900, 0.04, 0.1, 0, 'square');
     }),
-  /** Le crayon qu'on repose. */
-  poser: () =>
+  /** Il passe devant un voisin : de 0 à 1, sa place sur le fil. */
+  glisser: (k: number) => jouer((c, s) => corde(c, s, k, 0.07)),
+  /** La pince se referme. */
+  pincer: () =>
     jouer((c, s) => {
-      note(c, s, 420, 250, 0.05, 0.26, 0, 'sine');
-      souffle(c, s, { f: 1900, q: 2, duree: 0.03, gain: 0.3 });
-      note(c, s, 370, 230, 0.05, 0.14, 0.08, 'sine');
+      note(c, s, 1500, 700, 0.03, 0.16, 0, 'square');
+      souffle(c, s, { f: 2600, q: 2, duree: 0.03, gain: 0.2 });
+      note(c, s, 1200, 620, 0.03, 0.1, 0.06, 'square');
     }),
-  /** Le fond de la salière sur la table. */
-  saliere: () =>
+  /** L'étiquette qu'on déplie. */
+  etiquette: () => jouer((c, s) => souffle(c, s, { f: 3800, vers: 2400, q: 0.8, duree: 0.1, gain: 0.2 })),
+  /** On étend un drap. */
+  etendre: () =>
     jouer((c, s) => {
-      note(c, s, 260, 150, 0.07, 0.36, 0, 'sine');
-      note(c, s, 2350, 2300, 0.16, 0.07, 0.004, 'sine');
-      souffle(c, s, { f: 5200, q: 2, duree: 0.05, gain: 0.12, retard: 0.02 });
+      souffle(c, s, { f: 420, vers: 1700, q: 0.7, duree: 0.2, gain: 0.4, montee: 0.05 });
+      souffle(c, s, { f: 1500, q: 0.8, duree: 0.07, gain: 0.35, retard: 0.19 });
     }),
-  /** Le verre se renverse. */
-  verre: () =>
+  /** Le linge se retourne, et la corde donne sa note : plus haute, plus grand le nombre. */
+  retourner: (nombre: number) =>
     jouer((c, s) => {
-      note(c, s, 1870, 1840, 0.5, 0.16, 0, 'sine');
-      note(c, s, 2790, 2760, 0.36, 0.09, 0.01, 'sine');
-      souffle(c, s, { f: 700, q: 0.8, duree: 0.5, gain: 0.5, retard: 0.13 });
-      souffle(c, s, { f: 420, q: 1.2, duree: 0.7, gain: 0.4, retard: 0.24 });
+      souffle(c, s, { f: 700, vers: 1500, q: 0.7, duree: 0.13, gain: 0.26, montee: 0.03 });
+      corde(c, s, nombre / 100, 0.26, 0.11);
     }),
-  /** Fausse piste. */
-  innocent: () =>
+  /** Une pince saute. */
+  saute: () =>
     jouer((c, s) => {
-      note(c, s, 392, 390, 0.16, 0.24, 0, 'triangle');
-      note(c, s, 311, 309, 0.28, 0.24, 0.15, 'triangle');
+      note(c, s, 1900, 420, 0.05, 0.3, 0, 'square');
+      note(c, s, 190, 95, 0.3, 0.3, 0.05, 'triangle');
+      note(c, s, 980, 860, 0.05, 0.12, 0.34, 'square');
+      note(c, s, 900, 800, 0.04, 0.07, 0.47, 'square');
     }),
+  /** Le vent passe dans tout le linge. */
+  vent: () =>
+    jouer((c, s) => {
+      souffle(c, s, { f: 300, vers: 1100, q: 0.6, duree: 1.7, gain: 0.4, montee: 0.7 });
+      for (const [i, k] of [0.2, 0.42, 0.62, 0.84, 1].entries()) corde(c, s, k, 0.15, 0.12 + i * 0.1);
+    }),
+  /** Tout est perdu. */
+  perdu: () => jouer((c, s) => [0.5, 0.32, 0.14].forEach((k, i) => corde(c, s, k, 0.2, i * 0.22))),
   /** C'est à toi. */
   toi: () =>
     jouer((c, s) => {
-      note(c, s, 659, 657, 0.13, 0.17, 0, 'triangle');
-      note(c, s, 880, 878, 0.22, 0.17, 0.1, 'triangle');
+      corde(c, s, 0.55, 0.16);
+      corde(c, s, 0.8, 0.16, 0.11);
     }),
-  tic: () => jouer((c, s) => note(c, s, 1100, 900, 0.03, 0.13, 0, 'square')),
+  tic: () => jouer((c, s) => note(c, s, 1100, 900, 0.03, 0.12, 0, 'square')),
 };

@@ -1,4 +1,4 @@
-/** Un choix sur la carte : on entoure au crayon ce qu'on veut, comme sur un vrai menu. */
+/** Un réglage : on épingle ce qu'on veut. */
 import { useId, type ReactNode } from 'react';
 
 export function Choix<T extends string | number>({
@@ -24,9 +24,6 @@ export function Choix<T extends string | number>({
         {choix.map((c) => (
           <label key={String(c.v)} className={c.v === valeur ? 'pris' : ''}>
             <input type="radio" name={id} checked={c.v === valeur} onChange={() => surChoix(c.v)} aria-label={c.lu ?? c.nom} />
-            <svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">
-              <path pathLength="1" d="M22 7 C50 -1 92 4 97 23 C100 43 62 50 34 47 C6 45 -2 28 6 16 C14 5 46 1 72 6" />
-            </svg>
             <span>{c.nom}</span>
           </label>
         ))}
@@ -40,7 +37,7 @@ export function Case({ titre, aide, valeur, surChoix, bloque = false }: { titre:
   return (
     <label className="case">
       <input type="checkbox" checked={valeur} disabled={bloque} onChange={(e) => surChoix(e.target.checked)} />
-      <Coche />
+      <Boite />
       <span>
         {titre}
         {aide && <small>{aide}</small>}
@@ -49,9 +46,9 @@ export function Case({ titre, aide, valeur, surChoix, bloque = false }: { titre:
   );
 }
 
-export const Coche = () => (
-  <svg className="coche" viewBox="0 0 34 34" aria-hidden="true">
-    <path className="coche-boite" d="M5 6 L29 5 L30 28 L6 30 Z" />
-    <path className="coche-trait" pathLength="1" d="M9 17 L15 25 L31 3" />
+export const Boite = () => (
+  <svg className="boite" viewBox="0 0 34 34" aria-hidden="true">
+    <rect className="boite-bord" x="4" y="4" width="26" height="26" rx="3" />
+    <path className="boite-trait" pathLength="1" d="M10 18 L15 23 L25 11" />
   </svg>
 );
