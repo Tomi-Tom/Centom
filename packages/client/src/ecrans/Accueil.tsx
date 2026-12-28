@@ -22,13 +22,14 @@ export interface Reprise {
   reprendre: () => void;
 }
 
+/** Lettre, tissu, taille, milieu, et hauteur de la ligne du bas sous le fil : les six pendent du même fil. */
 const LETTRES = [
-  ['C', 1],
-  ['e', 2],
-  ['n', 5],
-  ['t', 4],
-  ['o', 3],
-  ['m', 6],
+  ['C', 1, 188, 72, 150],
+  ['e', 2, 215, 195, 124],
+  ['n', 5, 215, 314, 124],
+  ['t', 4, 192, 424, 140],
+  ['o', 3, 215, 535, 124],
+  ['m', 6, 215, 689, 124],
 ] as const;
 
 const EXEMPLES = [
@@ -46,7 +47,7 @@ export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surThemes }
         <h1 className="enseigne" aria-label="Centom">
           <Enseigne />
         </h1>
-        <Demonstration nombre={table ? 4 : 3} />
+        <Demonstration />
         <div className="menu-accueil">
           <p className="pitch">{typo('Chacun a un nombre secret, de 1 à 100. Donnez un exemple à sa hauteur, sans dire de chiffre, puis rangez tout sur le fil.')}</p>
           {reprises.map((r) => (
@@ -69,7 +70,7 @@ export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surThemes }
             </div>
           ) : (
             <div className="deux-voies">
-              <Bouton onClick={surLocal}>Sur un seul téléphone</Bouton>
+              <Bouton onClick={surLocal}>Sur un seul appareil</Bouton>
               <Bouton t={5} onClick={() => surEnLigne(null)}>
                 Chacun le sien
               </Bouton>
@@ -91,45 +92,45 @@ export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surThemes }
 
 /** Six lettres de tissu, chacune tenue par sa pince. */
 const Enseigne = () => (
-  <svg viewBox="0 0 640 210" aria-hidden="true">
-    <path d="M-900 22 Q320 50 1540 22" fill="none" stroke="#17334a" strokeOpacity=".3" strokeWidth="7" />
-    <path d="M-900 21 Q320 49 1540 21" fill="none" stroke="#fff8e8" strokeWidth="4" />
-    {LETTRES.map(([l, t], i) => {
-      const x = [74, 183, 282, 372, 455, 567][i]!;
-      const y = 33 + [0, 2, 3, 3, 2, 0][i]!;
-      return (
-        <g key={l} className="lettre" style={{ transformOrigin: `${x}px ${y}px`, animationDelay: `${i * 0.12}s` }}>
-          <text x={x} y={y + 138} textAnchor="middle" fontSize={l === 'C' ? 178 : 170} fill={motif(t)} stroke={tissu(t).fil} strokeWidth="3" strokeLinejoin="round" paintOrder="stroke">
-            {l}
-          </text>
-          <g transform={`translate(${x - (l === 't' ? 4 : 0)} ${y - 12 + (l === 'C' ? 0 : l === 't' ? 4 : 26)}) scale(1.35)`}>
-            <Pince x={0} />
-          </g>
+  <svg viewBox="0 0 784 196" aria-hidden="true">
+    <path d="M-1400 14 Q392 38 2184 14" fill="none" stroke="#17334a" strokeOpacity=".3" strokeWidth="8" />
+    <path d="M-1400 13 Q392 37 2184 13" fill="none" stroke="#fff8e8" strokeWidth="5" />
+    {LETTRES.map(([l, t, taille, x, bas], i) => (
+      <g key={l} className="lettre" style={{ transformOrigin: `${x}px 26px`, animationDelay: `${i * 0.12}s` }}>
+        <text x={x} y={32 + bas} textAnchor="middle" fontSize={taille} fill={motif(t)} stroke={tissu(t).fil} strokeWidth="3" strokeLinejoin="round" paintOrder="stroke">
+          {l}
+        </text>
+        <g transform={`translate(${l === 'n' || l === 'm' ? x - 34 : l === 't' ? x - 6 : x} 9) scale(1.6)`}>
+          <Pince x={0} />
         </g>
-      );
-    })}
+      </g>
+    ))}
   </svg>
 );
 
-function Demonstration({ nombre }: { nombre: number }) {
+function Demonstration() {
   const [boite, W, H] = useTaille<HTMLDivElement>();
-  const l = nombre === 4 ? EXEMPLES : EXEMPLES.filter((e) => e.texte !== 'Sanglier');
+  const forme = useForme();
+  // Debout et assez haut : deux fils de deux, comme dans la partie. Sinon un seul fil.
+  const rangs = forme === 'poche' && H > W * 0.62 ? 2 : 1;
+  const l = rangs === 2 || forme === 'table' ? EXEMPLES : EXEMPLES.filter((e) => e.texte !== 'Sanglier');
+  const colonnes = l.length / rangs;
   const [tournes, setTournes] = useState<ReadonlySet<number>>(new Set());
   useEffect(() => {
     // Une seule fois, l'un après l'autre : l'exemple d'abord, le nombre ensuite.
     const minuteurs = EXEMPLES.map((_, i) => window.setTimeout(() => setTournes((s) => new Set([...s, i])), (mouvementReduit() ? 0 : 1700) + i * 420));
     return () => minuteurs.forEach((m) => window.clearTimeout(m));
   }, []);
-  const cw = W / l.length;
-  const w = Math.floor(Math.min(cw - 10, 230, H * 1.35));
-  const h = Math.floor(Math.min(H - 12, w * 0.95));
+  const [cw, ch] = [W / colonnes, H / rangs];
+  const w = Math.floor(Math.min(cw - 10, Math.max(230, W * 0.23), ch * 1.35));
+  const h = Math.floor(Math.min(ch - 12, w * 0.95));
   return (
     <div className="demo">
       <p className="demo-titre">Animaux</p>
       <Bout texte="le plus inoffensif" />
       <Bout cent texte="le plus dangereux" />
       <div className="demo-fil" ref={boite}>
-        {W > 0 && <Cordes W={W} H={H} cordes={[{ y: 9, creux: 5 }]} />}
+        {W > 0 && <Cordes W={W} H={H} cordes={Array.from({ length: rangs }, (_, r) => ({ y: 9 + ch * r, creux: 5 }))} />}
         {w > 0 &&
           h > 30 &&
           l.map((e, i) => (
@@ -137,7 +138,7 @@ function Demonstration({ nombre }: { nombre: number }) {
               key={e.texte}
               type="button"
               className="place"
-              style={{ width: w, height: h, transform: `translate(${cw * i + (cw - w) / 2}px, ${[0, 4, 4, 0][i]}px)` }}
+              style={{ width: w, height: h, transform: `translate(${cw * (i % colonnes) + (cw - w) / 2}px, ${ch * Math.floor(i / colonnes) + 4}px)` }}
               aria-label={`${e.texte}, ${e.nombre}`}
               onClick={() => {
                 sons.retourner(e.nombre);
@@ -148,7 +149,7 @@ function Demonstration({ nombre }: { nombre: number }) {
                 });
               }}
             >
-              <Linge id={i} t={e.t} w={w} h={h} texte={e.texte} nombre={e.nombre} retourne={tournes.has(i)} mini={14} coupe={h < 92 ? 'torchon' : (['tee', 'torchon', 'debardeur', 'drap'] as const)[i]!} />
+              <Linge id={i} t={e.t} w={w} h={h} texte={e.texte} nombre={e.nombre} retourne={tournes.has(i)} mini={forme === 'table' ? 16 : 14} coupe={h < 92 ? 'torchon' : (['tee', 'torchon', 'debardeur', 'drap'] as const)[i]!} />
             </button>
           ))}
       </div>

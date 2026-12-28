@@ -4,7 +4,7 @@
  */
 import { useId, type CSSProperties, type ReactNode } from 'react';
 
-import { ajuster } from '../lib/tendre.js';
+import { ajuster, lignes } from '../lib/tendre.js';
 import { motif, tissu } from '../lib/tissus.js';
 
 export type Coupe = 'torchon' | 'drap' | 'tee' | 'debardeur' | 'short';
@@ -110,6 +110,24 @@ export function Bac({ n, taille }: { n: number | string; taille: number }) {
   );
 }
 
+/**
+ * Au dos, le nombre puis l'exemple : côte à côte sur un linge large, l'un sous l'autre sinon.
+ * Le nombre rétrécit tant que l'exemple ne tient pas ; on garde la mise en page où il reste le plus grand.
+ */
+function dos(texte: string, zw: number, zh: number, w: number, mini: number): { cote: boolean; chiffre: number; place: [number, number] } {
+  const maxi = Math.max(64, w * 0.24);
+  const essai = (cote: boolean) => {
+    const place = (c: number): [number, number] => (cote ? [zw - c * 1.8 - 8, zh] : [zw - 2, zh - c * 1.36]);
+    let c = Math.floor(cote ? Math.min(zh * 0.72, 44) : Math.min(zh * 0.44, zw * 0.42, maxi));
+    const tient = () => lignes(texte, mini, place(c)[0]) * mini * 1.06 <= place(c)[1];
+    while (c > 22 && !tient()) c -= 1;
+    return { cote, chiffre: c, place: place(c), tient: tient() };
+  };
+  const [a, b] = [essai(true), essai(false)];
+  if (a.tient !== b.tient) return a.tient ? a : b;
+  return a.chiffre > b.chiffre * 1.15 ? a : b;
+}
+
 export interface LingeProps {
   id: number;
   t: number;
@@ -136,9 +154,7 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
   const etiquetteNom = nom && zh > 74 && zw > 80;
   const hTexte = etiquetteNom ? zh - 22 : zh;
   const dit = texte || 'rien d’écrit';
-  const cote = zw > zh * 1.7;
-  const chiffre = cote ? Math.min(zh * 0.72, 44) : Math.min(zh * 0.42, zw * 0.42, Math.max(64, w * 0.24));
-  const [dw, dh] = cote ? [zw - chiffre * 1.85 - 6, zh] : [zw, zh - chiffre * 1.45];
+  const { cote, chiffre, place } = dos(dit, zw, zh, w, mini);
   const boite = (x: number, y: number, bw: number, bh: number): CSSProperties => ({ left: x, top: y, width: bw, height: bh });
   const toile = (dos: boolean) => (
     <svg width={w} height={h + 8} viewBox={`0 0 ${w} ${h + 8}`} aria-hidden="true">
@@ -183,7 +199,7 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
               <span className="linge-nombre">
                 <Bac n={nombre} taille={chiffre} />
               </span>
-              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(dit, dw - 2, dh, mini, Math.min(Math.max(26, w * 0.1), w * 0.15)) }}>
+              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(dit, place[0], place[1], mini, Math.min(Math.max(26, w * 0.1), w * 0.15)) }}>
                 {dit}
               </span>
             </span>

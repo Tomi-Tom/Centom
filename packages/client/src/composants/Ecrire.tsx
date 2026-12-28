@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 
 import { useTaille, type Forme } from '../lib/ecran.js';
 import { sons } from '../lib/sons.js';
-import { ajuster } from '../lib/tendre.js';
+import { ajuster, lignes } from '../lib/tendre.js';
 import { typo } from '../lib/textes.js';
 import { Bouton } from './Bouton.js';
 import { Etiquette } from './Etiquette.js';
@@ -47,11 +47,15 @@ export function Ecrire({
   const champ = useRef<HTMLTextAreaElement>(null);
   const [boite, W, H] = useTaille<HTMLDivElement>();
   const w = Math.floor(forme === 'table' ? Math.min(W * 0.86, H * 1.65) : Math.min(W - 20, 400, H * 2.3));
-  const h = Math.floor(Math.min(H - 14, w * 0.62));
+  const h = Math.floor(Math.min(H - 14, w * (forme === 'poche' ? 0.8 : 0.66)));
   useEffect(() => {
     // Au clavier, on écrit tout de suite. Au doigt, on lit d'abord son étiquette.
     if (forme === 'table' && !avecMots) champ.current?.focus({ preventScroll: true });
   }, [forme, avecMots]);
+  // Un champ ne sait pas centrer son texte de haut en bas : on le pousse de la bonne hauteur.
+  const ecrit = texte || 'ton exemple';
+  const taille = ajuster(ecrit, w - 40, h * 0.58, 18, Math.max(44, w * 0.1));
+  const haut = Math.max(4, (h * 0.72 - Math.min(2, lignes(ecrit, taille, w - 40)) * taille * 1.08) / 2);
   const valider = (e?: FormEvent) => {
     e?.preventDefault();
     const propre = texte.trim();
@@ -69,7 +73,7 @@ export function Ecrire({
   return (
     <form className="ecrire" onSubmit={valider} data-idees={idees || undefined}>
       <div className="ecrire-linge" ref={boite}>
-        {W > 0 && <Cordes W={W} H={H} cordes={[{ y: 9, creux: 4 }]} />}
+        {W > 0 && <Cordes W={W} H={H} bord={900} cordes={[{ y: 9, creux: 4 }]} />}
         {w > 0 && h > 30 && (
           <Linge id={linge.id} t={t} w={w} h={h} texte={texte} mini={16} coupe="drap">
             {avecMots ? (
@@ -89,7 +93,7 @@ export function Ecrire({
                 autoCapitalize="sentences"
                 spellCheck
                 enterKeyHint="done"
-                style={{ fontSize: ajuster(texte || 'ton exemple', w - 40, h * 0.58, 18, Math.max(44, w * 0.1)) }}
+                style={{ fontSize: taille, paddingTop: haut }}
                 onChange={(e) => {
                   setFaute(null);
                   setTexte(e.target.value.replace(/\n/g, ' '));

@@ -148,7 +148,7 @@ export function Fil(p: FilProps) {
   const tenuPar = (v: number): Tenue | undefined => p.tenues?.find((t) => t.v === v);
 
   const appui = (v: number) => {
-    if (Date.now() - muet.current < 350) return;
+    if (Date.now() - muet.current < 150) return;
     if (main !== null && main !== v) {
       // Toucher une place : le vêtement choisi y va, et on le lâche.
       mettreA(main, ordre.indexOf(v));
@@ -199,7 +199,7 @@ export function Fil(p: FilProps) {
   // L'ordre du document reste celui des numéros : rien ne saute quand on range.
   const stables = [...linge].filter((l) => ordre.includes(l.id)).sort((a, b) => a.id - b.id);
   return (
-    <div className="fil" ref={boite} data-main={main !== null || undefined} data-glisse={glisse !== null || undefined} data-vent={p.vent || undefined} data-rangs={cordes.length} role="group" aria-label={p.legende} onClick={(e) => e.target === e.currentTarget && main !== null && Date.now() - muet.current > 350 && surLacher()}>
+    <div className="fil" ref={boite} data-main={main !== null || undefined} data-glisse={glisse !== null || undefined} data-vent={p.vent || undefined} data-rangs={cordes.length} role="group" aria-label={p.legende} onClick={(e) => e.target === e.currentTarget && main !== null && Date.now() - muet.current > 150 && surLacher()}>
       {W > 0 && <Cordes W={W} H={H} cordes={cordes} />}
       {W > 0 &&
         stables.map((l) => {
@@ -252,7 +252,7 @@ export function Fil(p: FilProps) {
 }
 
 /** Les fils : bleu froid du côté de 1, rouge chaud du côté de 100, comme l'eau d'une lessive. */
-export function Cordes({ W, H, cordes }: { W: number; H: number; cordes: readonly { y: number; creux: number }[] }) {
+export function Cordes({ W, H, cordes, bord = 40 }: { W: number; H: number; /** De combien le fil dépasse de chaque côté. */ bord?: number; cordes: readonly { y: number; creux: number }[] }) {
   const n = cordes.length;
   const teinte = (k: number) => `color-mix(in oklab, #1f5fb8, #d8321f ${Math.round(k * 100)}%)`;
   return (
@@ -263,8 +263,8 @@ export function Cordes({ W, H, cordes }: { W: number; H: number; cordes: readonl
             <stop offset="0" style={{ stopColor: teinte(r / n) }} />
             <stop offset="1" style={{ stopColor: teinte((r + 1) / n) }} />
           </linearGradient>
-          <path d={`M-40 ${c.y} L0 ${c.y} Q${W / 2} ${c.y + c.creux * 2} ${W} ${c.y} L${W + 40} ${c.y}`} fill="none" stroke="#17334a" strokeOpacity=".28" strokeWidth="5.4" />
-          <path d={`M-40 ${c.y - 0.6} L0 ${c.y - 0.6} Q${W / 2} ${c.y - 0.6 + c.creux * 2} ${W} ${c.y - 0.6} L${W + 40} ${c.y - 0.6}`} fill="none" stroke={`url(#corde-${n}-${r})`} strokeWidth="3.2" />
+          <path d={`M${-bord} ${c.y} L0 ${c.y} Q${W / 2} ${c.y + c.creux * 2} ${W} ${c.y} L${W + bord} ${c.y}`} fill="none" stroke="#17334a" strokeOpacity=".28" strokeWidth="5.4" />
+          <path d={`M${-bord} ${c.y - 0.6} L0 ${c.y - 0.6} Q${W / 2} ${c.y - 0.6 + c.creux * 2} ${W} ${c.y - 0.6} L${W + bord} ${c.y - 0.6}`} fill="none" stroke={`url(#corde-${n}-${r})`} strokeWidth="3.2" />
         </g>
       ))}
     </svg>

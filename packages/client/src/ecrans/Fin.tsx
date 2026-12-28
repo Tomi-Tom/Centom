@@ -33,7 +33,7 @@ export function finesse(histoire: readonly Souvenir[]): [Souvenir['fil'][number]
   return mieux && mieux[1].nombre - mieux[0].nombre <= 8 ? mieux : null;
 }
 
-export function Fin({ vue, surRejouer, surSalle, surSortir, attente, bandeau }: { vue: VuePartie; surRejouer: (() => void) | null; surSalle: (() => void) | null; surSortir: () => void; attente?: string; bandeau?: ReactNode }) {
+export function Fin({ vue, surRejouer, surSalle, salle = 'Changer les réglages', surSortir, attente, bandeau }: { vue: VuePartie; surRejouer: (() => void) | null; surSalle: (() => void) | null; salle?: string; surSortir: () => void; attente?: string; bandeau?: ReactNode }) {
   const { histoire } = vue;
   const gagne = vue.vies > 0 && histoire.length >= vue.options.manches;
   const interrompue = vue.vies > 0 && !gagne;
@@ -107,7 +107,7 @@ export function Fin({ vue, surRejouer, surSalle, surSortir, attente, bandeau }: 
           {surRejouer ? <Bouton onClick={surRejouer}>Rejouer ensemble</Bouton> : <p className="attente-hote">{typo(attente ?? '')}</p>}
           {surSalle && (
             <Bouton genre="ruban" onClick={surSalle}>
-              Changer les réglages
+              {salle}
             </Bouton>
           )}
         </div>

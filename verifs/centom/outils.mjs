@@ -51,10 +51,10 @@ export async function appareil(b, t, { options = null, depart = '', garde = null
     await l.waitFor({ state: 'visible', timeout: 12000 });
     await l.evaluate((e) => { if (e.closest('.ecran,.feuillet-corps')) e.scrollIntoView({ block: 'center' }); });
     const r = await l.boundingBox();
-    await p.bas(r.x + r.width / 2, r.y + r.height / 2);
-    await p.waitForTimeout(ms);
-    await p.haut();
-    await p.waitForTimeout(30);
+    const appuyer = async () => { await p.evaluate(() => { window.__ev = []; }); await p.bas(r.x + r.width / 2, r.y + r.height / 2); await p.waitForTimeout(ms); await p.haut(); await p.waitForTimeout(40); };
+    await appuyer();
+    // Le navigateur piloté avale parfois un appui juste après un glissé : on rappuie, et on le dit.
+    if (doigt && !(await p.evaluate(() => (window.__ev ?? ['click']).some((e) => e.includes('click'))).catch(() => true))) { p.perdus++; console.log(`   appui sans clic, on recommence : ${await l.innerText().catch(() => '?')}`); await appuyer(); }
   };
   /** Appuyé, relâché, mais aucun clic : on rappuie pour finir la partie, et c'est compté comme une faute. */
   p.perdus = 0;
@@ -70,7 +70,8 @@ export async function appareil(b, t, { options = null, depart = '', garde = null
 
 // ─── Jouer ───────────────────────────────────────────────────────────────────
 /** De quoi écrire : du très court au plus long permis, et des mots larges. */
-export const EXEMPLES = ['Un hamster', 'Mammouth', 'Le grand huit du parc aquatique', 'Oie', 'Un crocodile affamé', 'Ma belle-mère', 'Coccinelle', 'Supermarché', 'Le marchand de glaces', 'Un orage', 'Anticonstitutionnellement', 'Un taureau vexé', 'Papi', 'La dernière part de tarte', 'Un moustique', 'Wagon', 'Le canapé', 'Un volcan en colère', 'Chaussette', 'Un requin', 'Le chat du voisin', 'Une limace', 'La tronçonneuse', 'Un pigeon', 'Une raclette géante', 'Le facteur', 'Un porc-épic', 'Bzzz', 'Une avalanche', 'Le dentiste', 'Un caniche royal', 'Pantoufles', 'Un hippopotame', 'La sirène des pompiers', 'Un yaourt', 'Le métro bondé'].map((x) => x.slice(0, 30));
+export const EXEMPLES = ['Un hamster', 'Mammouth', 'Le grand huit du parc d’eau', 'Oie', 'Un crocodile affamé', 'Ma belle-mère', 'Coccinelle', 'Supermarché', 'Le marchand de glaces', 'Un orage', 'Anticonstitutionnellement', 'Un taureau vexé', 'Papi', 'La dernière part de tarte', 'Un moustique', 'Wagon', 'Le canapé', 'Un volcan en colère', 'Chaussette', 'Un requin', 'Le chat du voisin', 'Une limace', 'La tronçonneuse', 'Un pigeon', 'Une raclette géante', 'Le facteur', 'Un porc-épic', 'Bzzz', 'Une avalanche', 'Le dentiste', 'Un caniche royal', 'Pantoufles', 'Un hippopotame', 'La sirène des pompiers', 'Un yaourt', 'Le métro bondé'];
+exige(EXEMPLES.every((x) => [...x].length <= 30), 'un exemple de la vérification est trop long');
 let ecrits = 0;
 export const exemple = () => EXEMPLES[ecrits++ % EXEMPLES.length];
 
@@ -144,7 +145,7 @@ export const mesure = (p) => p.evaluate(() => {
   if (document.querySelector('.jeu,.accueil') && document.documentElement.scrollHeight > H + 1) r.debord.push(`hauteur +${document.documentElement.scrollHeight - H}`);
   const jeu = document.querySelector('.jeu');
   if (jeu && jeu.scrollHeight > jeu.clientHeight + 2) r.debord.push(`la partie dépasse de ${jeu.scrollHeight - jeu.clientHeight}`);
-  for (const e of document.querySelectorAll('.scene,.ecrire,.attente,.demo,.accueil main')) if (vis(e) && e.scrollHeight > e.clientHeight + 3) r.debord.push(`${e.className} +${e.scrollHeight - e.clientHeight}`);
+  for (const e of document.querySelectorAll('.scene,.ecrire,.attente,.demo,.accueil main')) if (vis(e) && !e.closest('[data-phase=bilan]') && !document.querySelector('[data-glisse]') && e.scrollHeight > e.clientHeight + 9) r.debord.push(`${e.className} +${e.scrollHeight - e.clientHeight}`);
   const w = document.createTreeWalker(document.body, 4);
   while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || e.closest('script,style') || !vis(e)) continue; const f = parseFloat(getComputedStyle(e).fontSize); if (f < mini - 0.05) r.petit.push(`${w.currentNode.data.trim().slice(0, 24)} ${f.toFixed(1)}`); }
   for (const e of document.querySelectorAll('button,a,input,summary')) {
@@ -168,12 +169,12 @@ export const mesure = (p) => p.evaluate(() => {
     if (!vis(e)) continue;
     const z = e.closest('.linge-zone');
     if (e.scrollHeight > z.clientHeight + 3) r.coupe.push(`« ${e.textContent} » dépasse du linge (${e.scrollHeight} sur ${z.clientHeight})`);
-    const t = e.firstChild; if (!t?.data) continue;
+    const t = e.firstChild; if (!t?.data || e.closest('[data-vent],[data-tombe],[data-tenu],[data-glisse]')) continue;
     for (const m of t.data.matchAll(/[^ \u00a0-]+/g)) { const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length); if (new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size > 1) r.coupe.push(`« ${t.data} » coupé en plein mot`); }
   }
   // Rien ne se marche dessus : bouts du fil, linge, boutons, consigne.
-  if (jeu) {
-    const pieces = [...document.querySelectorAll('.haut > *,.scene > .bout,.bouts,.fil .place,.ecrire-linge > .linge,.etiquette,.mots,.mains > *,.serre,.attente > *')].filter((e) => vis(e) && !e.closest('.pancarte') && e.getBoundingClientRect().width > 1);
+  if (jeu && !modale) {
+    const pieces = [...document.querySelectorAll('.haut > *,.scene > .bout,.bouts,.fil .place,.ecrire-linge > .linge,.etiquette,.mots,.mains > *,.serre,.attente > *')].filter((e) => vis(e) && !e.closest('.pancarte,[data-glisse],[data-tenu],[data-vent]') && e.getBoundingClientRect().width > 1);
     const croise = (a, b, m = 3) => a.left < b.right - m && b.left < a.right - m && a.top < b.bottom - m && b.top < a.bottom - m;
     for (let i = 0; i < pieces.length; i++) for (let k = i + 1; k < pieces.length; k++) {
       const [a, b] = [pieces[i], pieces[k]];

@@ -12,7 +12,7 @@ const b = await ouvrir();
 const p = await appareil(b, T, { options: { manches: 3, ...o } });
 const vue = album(p, `local-${T}-${n}`);
 const T0 = Date.now();
-const valider = async () => { if (clavier) { await p.waitForTimeout(120); await p.keyboard.press('Enter'); } else await p.tape('.jeu .mains .bouton.tisse:not(:disabled)'); };
+const valider = async () => { if (clavier) { await p.waitForTimeout(560); await p.keyboard.press('Enter'); } else await p.tape('.jeu .mains .bouton.tisse:not(:disabled)'); };
 const etat = () => p.evaluate(() => { const x = JSON.parse(localStorage.getItem('centom.partie')); return x && { phase: x.phase, vies: x.vies, manche: x.manche.numero, fil: x.manche.fil.length, theme: x.manche.theme, linge: x.manche.linge, ecrits: x.manche.linge.filter((l) => l.texte !== null).length }; });
 
 await p.waitForTimeout(700);
@@ -69,7 +69,7 @@ for (let tour = 0; tour < 400; tour++) {
     exige(x >= 1 && x <= 100, `nombre lu : ${x}`);
     let texte;
     if (o.reponses === 'mots') {
-      if (ecrit === 1) { await p.tape(p.but('D’autres mots')); await p.waitForTimeout(120); }
+      if (ecrit === 1 && (await p.but('D’autres mots').count())) { await p.tape(p.but('D’autres mots')); await p.waitForTimeout(120); }
       const l = p.locator('.mot:not(.autres)');
       texte = (await l.nth(ecrit % 5).innerText()).trim();
       await p.tape(l.nth(ecrit % 5));

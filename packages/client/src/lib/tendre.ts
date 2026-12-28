@@ -25,7 +25,7 @@ export interface Tendu {
  */
 export function tendre(n: number, W: number, H: number, forme: Forme): Tendu {
   if (n === 0 || W <= 0 || H <= 0) return { places: [], cordes: [], colonnes: 1 };
-  const mini = forme === 'table' ? 150 : 116;
+  const mini = forme === 'table' ? Math.max(150, W * 0.135) : 116;
   let rangs = 1;
   let mieux = -1;
   for (let r = 1; r <= n; r++) {
@@ -35,6 +35,8 @@ export function tendre(n: number, W: number, H: number, forme: Forme): Tendu {
     if (ch < 50) break;
     let note = Math.min(cw, ch * (forme === 'poche' ? 1.45 : 1.15));
     if (cw < mini) note *= 0.4 * (cw / mini);
+    // À peine plus grand sur un fil de plus : on préfère moins de fils.
+    if (forme === 'table') note *= 1 - 0.12 * (r - 1);
     // Le grand fil d'une façade à l'autre vaut mieux que du linge un peu plus grand.
     if (forme === 'table' && r === 1 && cw >= mini) note = 1e6;
     if (note > mieux) [mieux, rangs] = [note, r];

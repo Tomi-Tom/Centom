@@ -53,7 +53,7 @@ describe('le tirage', () => {
     for (let i = 0; i < total; i++) {
       const { theme } = tirerSujet(o, sortis, i * 977 + 3);
       expect(sortis).not.toContain(theme.id);
-      expect(/^(petits|u:volcans-geologie)\./.test(theme.id)).toBe(true);
+      expect(/^(petits|volcans-geologie)\./.test(theme.id)).toBe(true);
       sortis.push(theme.id);
     }
     // Tout est sorti : on reprend au début.

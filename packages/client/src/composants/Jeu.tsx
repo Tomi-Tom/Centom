@@ -320,7 +320,7 @@ export function Jeu(props: JeuProps) {
               theme={vue.theme}
               t={tissuDe(moi!)}
               forme={forme}
-              titre={rang ? `Mon nombre, ${rang} sur ${nb}` : 'Mon nombre'}
+              titre={rang ? `Nombre ${rang} sur ${nb}` : 'Mon nombre'}
               avecMots={vue.options.reponses === 'mots'}
               bloque={bloque}
               note={serre}
@@ -438,10 +438,10 @@ const Fleche = ({ droite = false }: { droite?: boolean }) => (
 function Pancarte({ t, texte }: { t: number; texte: string }) {
   const [boite, W, H] = useTaille<HTMLDivElement>();
   const w = Math.floor(Math.min(W - 24, 420, H * 1.7));
-  const h = Math.floor(Math.min(H - 20, w * 0.66));
+  const h = Math.floor(Math.min(H - 20, w * 0.8));
   return (
     <div className="ecrire-linge pancarte" ref={boite}>
-      {W > 0 && <Cordes W={W} H={H} cordes={[{ y: 9, creux: 4 }]} />}
+      {W > 0 && <Cordes W={W} H={H} bord={900} cordes={[{ y: 9, creux: 4 }]} />}
       {w > 0 && h > 40 && <Linge id={0} t={t} w={w} h={h} texte={texte} mini={28} coupe="drap" />}
     </div>
   );
@@ -468,7 +468,7 @@ function Attente({ vue, voisins, t, fenetres, surRetouche }: { vue: VuePartie; v
         <ul className="miens">
           {miens.map((v) => (
             <li key={v.id}>
-              <Linge id={v.id} t={t} w={fenetres ? 230 : 150} h={fenetres ? 150 : 72} texte={v.texte} mini={fenetres ? 18 : 15} coupe="torchon" />
+              <Linge id={v.id} t={t} w={fenetres ? 270 : 160} h={fenetres ? 180 : miens.length > 2 ? 78 : 104} texte={v.texte} mini={fenetres ? 18 : 15} coupe="torchon" />
               {surRetouche && (
                 <Bouton genre="ruban" onClick={() => surRetouche(v.id)} aria-label={typo(`Changer « ${v.texte} »`)}>
                   Changer

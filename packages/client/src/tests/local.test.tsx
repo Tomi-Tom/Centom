@@ -93,7 +93,7 @@ describe('un seul appareil', () => {
   it('un chiffre ou un nombre écrit en lettres est refusé', async () => {
     await commencer();
     fireEvent.click(screen.getByRole('button', { name: /C’est moi/ }));
-    for (const x of ['8 chats', 'quarante voleurs']) {
+    for (const x of ['8 chats', 'quarante-deux']) {
       ecrire(x);
       expect(screen.getByRole('alert')).toHaveTextContent('Pas de chiffre');
     }

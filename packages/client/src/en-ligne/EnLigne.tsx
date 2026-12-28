@@ -159,7 +159,7 @@ export function EnLigne({ entree = null, surAccueil, surLocal, adresse = adresse
   if (!partie || (partie.phase === 'fin' && salle)) return <Salle vue={vue} envoyer={envoyer} erreur={erreur} bandeau={bandeau} surPartir={partir} />;
   if (partie.phase === 'fin')
     return (
-      <Fin vue={partie} bandeau={bandeau} surRejouer={hote && vue.membres.length > 1 ? () => envoyer({ t: 'commencer' }) : null} surSalle={() => setSalle(true)} surSortir={partir} attente={vue.membres.length > 1 ? `On attend ${nomHoteDe(vue)} pour rejouer.` : 'Il n’y a plus que toi ici.'} />
+      <Fin vue={partie} bandeau={bandeau} surRejouer={hote && vue.membres.length > 1 ? () => envoyer({ t: 'commencer' }) : null} surSalle={() => setSalle(true)} salle={hote ? 'Changer les réglages' : 'Voir qui est là'} surSortir={partir} attente={vue.membres.length > 1 ? `On attend ${nomHoteDe(vue)} pour rejouer.` : 'Il n’y a plus que toi ici.'} />
     );
 
   return (

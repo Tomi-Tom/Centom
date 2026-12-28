@@ -26,6 +26,7 @@ const avant = await p.locator('.total').innerText();
 await p.locator('.recherche input').fill('manga');
 await vue('themes-recherche', { contraste: true });
 await p.locator('.recherche input').fill('');
+await p.tape(p.locator('.rayon summary').first());
 await p.tape(p.locator('.rayon').first().locator('.case').first());
 ko((await p.locator('.total').innerText()) !== avant, `cocher un univers change le compte (${(await p.locator('.total').innerText()).slice(0, 40)})`);
 await p.tape(p.but('Garder ces thèmes'));
@@ -103,7 +104,7 @@ await p.haut();
 await p.setViewportSize({ width: w, height: h });
 await p.waitForTimeout(200);
 // Un chiffre est refusé, en toutes lettres aussi.
-await p.locator('[name=exemple]').fill('Quarante voleurs');
+await p.locator('[name=exemple]').fill('Quarante-deux');
 await p.tape(p.but('Étendre mon linge'));
 await vue('refus', { contraste: true });
 ko((await p.locator('.erreur').innerText()).includes('Pas de chiffre'), 'un nombre écrit en lettres est refusé');
