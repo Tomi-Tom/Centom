@@ -46,7 +46,7 @@ export function Ecrire({
   const [faute, setFaute] = useState<string | null>(null);
   const champ = useRef<HTMLTextAreaElement>(null);
   const [boite, W, H] = useTaille<HTMLDivElement>();
-  const w = Math.floor(Math.min(W - 20, forme === 'table' ? 460 : 400, H * 2.3));
+  const w = Math.floor(forme === 'table' ? Math.min(W * 0.86, H * 1.65) : Math.min(W - 20, 400, H * 2.3));
   const h = Math.floor(Math.min(H - 14, w * 0.62));
   useEffect(() => {
     // Au clavier, on écrit tout de suite. Au doigt, on lit d'abord son étiquette.
@@ -73,7 +73,7 @@ export function Ecrire({
         {w > 0 && h > 30 && (
           <Linge id={linge.id} t={t} w={w} h={h} texte={texte} mini={16} coupe="drap">
             {avecMots ? (
-              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(texte || 'ton mot ici', w - 30, h * 0.6, 18, 44) }}>
+              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(texte || 'ton mot ici', w - 30, h * 0.6, 18, Math.max(44, w * 0.1)) }}>
                 {texte || 'ton mot ici'}
               </span>
             ) : (
@@ -89,7 +89,7 @@ export function Ecrire({
                 autoCapitalize="sentences"
                 spellCheck
                 enterKeyHint="done"
-                style={{ fontSize: ajuster(texte || 'ton exemple', w - 40, h * 0.58, 18, 44) }}
+                style={{ fontSize: ajuster(texte || 'ton exemple', w - 40, h * 0.58, 18, Math.max(44, w * 0.1)) }}
                 onChange={(e) => {
                   setFaute(null);
                   setTexte(e.target.value.replace(/\n/g, ' '));

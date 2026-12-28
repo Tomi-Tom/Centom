@@ -1,5 +1,6 @@
-// jsdom ne sait pas peindre : la toile rend « rien », comme un navigateur sans canvas.
-HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement['getContext'];
+// jsdom ne mesure rien : on donne à toutes les boîtes la taille d'une scène, sinon rien ne s'étend.
+Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 700 });
+Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 500 });
 
 // Ni prévenir quand une boîte change de taille.
 window.ResizeObserver ??= class {

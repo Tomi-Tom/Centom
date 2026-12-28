@@ -2,7 +2,7 @@
   "name": "centom",
   "private": true,
   "version": "0.1.0",
-  "description": "Centom — un dessin à plusieurs, une ligne chacun, et un traître qui n'a pas le mot",
+  "description": "Centom — un nombre secret chacun, un exemple à sa hauteur, et tout le linge à ranger ensemble",
   "type": "module",
   "workspaces": [
     "packages/engine",

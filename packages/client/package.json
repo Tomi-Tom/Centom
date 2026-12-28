@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "La page de Centom (React + Vite) : la nappe, les crayons, un seul appareil ou chacun le sien",
+  "description": "La page de Centom (React + Vite) : le fil à linge, un seul appareil ou chacun le sien",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

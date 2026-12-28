@@ -41,9 +41,10 @@ export function tendre(n: number, W: number, H: number, forme: Forme): Tendu {
   }
   const colonnes = Math.ceil(n / rangs);
   const [cw, ch] = [W / colonnes, H / rangs];
-  const plafond = forme === 'table' ? 280 : 300;
+  // Le linge grandit avec l'écran : un vêtement perdu au milieu d'un mur ne se lit pas de loin.
+  const plafond = forme === 'table' ? Math.max(280, W * 0.2) : 300;
   const marge = forme === 'table' ? 14 : cw < 170 ? 5 : 10;
-  const h0 = Math.min(ch - (ch < 80 ? 3 : 10), forme === 'table' ? 330 : 280);
+  const h0 = Math.min(ch - (ch < 80 ? 3 : 10), forme === 'table' ? Math.max(330, W * 0.22) : 280);
   const w = Math.floor(Math.min(cw - marge, plafond, Math.max(h0 * 2.6, 130)));
   const h = Math.floor(Math.min(h0, w * 1.18));
   const pas = Math.min(ch, h + (forme === 'table' ? 60 : 46));

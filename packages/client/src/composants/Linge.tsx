@@ -137,7 +137,7 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
   const hTexte = etiquetteNom ? zh - 22 : zh;
   const dit = texte || 'rien d’écrit';
   const cote = zw > zh * 1.7;
-  const chiffre = cote ? Math.min(zh * 0.72, 44) : Math.min(zh * 0.42, zw * 0.42, 64);
+  const chiffre = cote ? Math.min(zh * 0.72, 44) : Math.min(zh * 0.42, zw * 0.42, Math.max(64, w * 0.24));
   const [dw, dh] = cote ? [zw - chiffre * 1.85 - 6, zh] : [zw, zh - chiffre * 1.45];
   const boite = (x: number, y: number, bw: number, bh: number): CSSProperties => ({ left: x, top: y, width: bw, height: bh });
   const toile = (dos: boolean) => (
@@ -169,7 +169,7 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
           {toile(false)}
           <span className="linge-zone" style={boite(zx, zy, zw, zh)}>
             {children ?? (
-              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(dit, zw - 2, hTexte, mini, Math.min(34, w * 0.2)) }}>
+              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(dit, zw - 2, hTexte, mini, Math.min(Math.max(34, w * 0.14), w * 0.2)) }}>
                 {dit}
               </span>
             )}
@@ -183,7 +183,7 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
               <span className="linge-nombre">
                 <Bac n={nombre} taille={chiffre} />
               </span>
-              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(dit, dw - 2, dh, mini, Math.min(26, w * 0.15)) }}>
+              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(dit, dw - 2, dh, mini, Math.min(Math.max(26, w * 0.1), w * 0.15)) }}>
                 {dit}
               </span>
             </span>

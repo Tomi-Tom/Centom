@@ -219,6 +219,10 @@ export function Jeu(props: JeuProps) {
   const tombe = scene.tombes.length ? vue.linge.find((l) => l.id === scene.tombes.at(-1)) : null;
 
   // ─── Que dire ───
+  const prisEnMain = (v: number) => {
+    const l = vue.linge.find((x) => x.id === v);
+    return l ? `« ${l.texte || 'Rien d’écrit'} » ${de(nommer(l.de))} : touche sa nouvelle place.` : '';
+  };
   let dit: string;
   let detail: string | null = null;
   if (garde) dit = vue.linge.some((v) => v.ecrit) ? `Passe à ${nommer(moi!)}.` : `${manche}. ${nommer(moi!)} commence.`;
@@ -227,7 +231,7 @@ export function Jeu(props: JeuProps) {
   else if (phase === 'pose') {
     const v = vue.linge.find((x) => x.id === vue.courant);
     dit = monTour ? `Étends « ${v?.texte ?? ''} » à sa place.` : `${nommer(vue.attendus[0]!)} étend « ${v?.texte ?? ''} ».`;
-  } else if (phase === 'rangement') dit = main !== null && !glisse ? 'Touche sa nouvelle place.' : partage ? 'Rangez du plus petit au plus grand.' : monTour ? 'Rangez ensemble, du plus petit au plus grand.' : `D’accord ! On attend ${vue.attendus.length > 2 ? `encore ${vue.attendus.length} personnes` : nomsDe(vue, vue.attendus)}.`;
+  } else if (phase === 'rangement') dit = main !== null && !glisse ? prisEnMain(main) : partage ? 'Rangez du plus petit au plus grand.' : monTour ? 'Rangez ensemble, du plus petit au plus grand.' : `D’accord ! On attend ${vue.attendus.length > 2 ? `encore ${vue.attendus.length} personnes` : nomsDe(vue, vue.attendus)}.`;
   else if (bilan && scene.fini) {
     dit = parfait ? 'Fil parfait !' : bilan.perdues === 0 ? `${pluriel(bilan.fautes.length, 'faute')}.` : bilan.fautes.length === 1 ? 'Une pince a sauté.' : `${bilan.fautes.length} pinces ont sauté.`;
     detail = parfait ? (bilan.regagnee ? 'Une pince perdue revient.' : 'Tout le linge est à sa place.') : vue.vies === 0 ? 'Il n’en reste plus une seule.' : `Il en reste ${vue.vies}.`;
