@@ -181,7 +181,7 @@
 .tenu-par {
   position: absolute;
   left: 50%;
-  top: -0.4rem;
+  bottom: -0.5rem;
   z-index: 1;
   transform: translateX(-50%);
   display: flex;
@@ -263,20 +263,24 @@
   font-style: italic;
 }
 .linge-nom {
-  flex: none;
-  margin-top: auto;
-  max-width: 100%;
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 6px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 550 max(14px, 0.95rem) / 1.25 var(--etroit);
+  padding: 0 6px 1px;
+  background: var(--coton);
+  color: var(--encre);
+  box-shadow: 0 1.5px 0 rgb(19 60 92 / 0.35);
+  font: 700 14px/17px var(--etroit);
 }
 html[data-forme='table'] .linge-nom {
-  font-size: max(16px, 0.95rem);
-}
-/* Le prénom en bas, l'exemple au milieu de ce qui reste. */
-.linge-zone:has(.linge-nom) .linge-texte {
-  margin-top: auto;
+  top: -5px;
+  padding: 0 9px 2px;
+  font: 700 max(18px, 1.12rem) / 1.2 var(--etroit);
 }
 .linge-nombre {
   flex: none;
@@ -702,6 +706,9 @@ html[data-clavier] .jeu[data-phase='ecrire'] :is(.consigne, .serre, .mots, .etiq
   display: grid;
   justify-items: center;
   gap: 0.3rem;
+}
+.mains .bouton[data-frais] {
+  opacity: 0.55;
 }
 .memoire {
   display: grid;

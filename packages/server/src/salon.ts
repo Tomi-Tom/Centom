@@ -100,7 +100,8 @@ function lireAction(x: unknown): Action {
   if (!estObjet(x)) return illisible();
   switch (x.t) {
     case 'poser':
-      return { t: 'poser' };
+    case 'lire':
+      return { t: x.t };
     case 'ecrire':
       return typeof x.texte === 'string' && x.texte.length <= TEXTE_BRUT_MAX ? { t: 'ecrire', v: entier(x.v), texte: x.texte } : illisible();
     case 'autres':

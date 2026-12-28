@@ -10,7 +10,7 @@ export function Regles({ surFermer }: { surFermer: () => void }) {
         </p>
         <ol>
           <li>
-            <strong>Un thème, deux bouts.</strong> Par exemple les animaux : à 1 le plus inoffensif, à 100 le plus dangereux.
+            <strong>Un thème, deux bouts.</strong> Par exemple « un animal plus ou moins dangereux » : à 1, inoffensif ; à 100, très dangereux.
           </li>
           <li>
             <strong>Chacun donne un exemple.</strong> Tu as 8 ? Un hamster. Tu as 95 ? Un crocodile. Et 52 ? À toi de voir, sans dire de chiffre.

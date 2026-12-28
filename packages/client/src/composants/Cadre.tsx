@@ -5,8 +5,8 @@ import { useMemo, type ReactNode } from 'react';
 import { useForme } from '../lib/ecran.js';
 import { Rue, repartir, type Voisin } from './Rue.js';
 
-/** Personne n'est encore là : quelques rideaux aux fenêtres, sans prénom. */
-const RIDEAUX: Voisin[] = [3, 4, 2, 1, 6, 8, 9, 7].map((t, i) => ({ id: i, nom: '', t }));
+/** Personne n'est encore là : quelques pièces éclairées, les autres volets fermés. */
+const RIDEAUX: (Voisin | null)[] = [3, null, null, 1, 6, null, null, 4, 9, null].map((t, i) => (t === null ? null : { id: i, nom: '', t, etat: 'sorti', note: '' }));
 
 export function Cadre({ className = '', surRetour, retour = 'Retour', gauche, voisins, children }: { className?: string; surRetour?: () => void; retour?: string; gauche?: ReactNode; voisins?: readonly Voisin[]; children: ReactNode }) {
   const table = useForme() === 'table';

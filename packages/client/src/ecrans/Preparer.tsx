@@ -53,7 +53,7 @@ export function Preparer({ surJouer, surRetour }: { surJouer: (l: Convive[], o: 
   };
   const presents = convives.filter((c) => c.nom.trim() !== '');
   // Sur grand écran, chacun apparaît à sa fenêtre dès qu'on écrit son prénom.
-  const voisins = useMemo<Voisin[]>(() => presents.map((c, i) => ({ id: i, nom: c.nom.trim(), t: c.tissu })), [JSON.stringify(presents)]);
+  const voisins = useMemo<Voisin[]>(() => presents.map((c, i) => ({ id: i, nom: c.nom.trim(), t: c.tissu, etat: 'attend', note: '' })), [JSON.stringify(presents)]);
   const jouer = async (e?: FormEvent) => {
     e?.preventDefault();
     const cles = presents.map((c) => cleNom(c.nom));

@@ -50,14 +50,14 @@ export async function appareil(b, t, { options = null, depart = '', garde = null
     const l = typeof sel === 'string' ? p.locator(sel).first() : sel.first();
     await l.waitFor({ state: 'visible', timeout: 12000 });
     await l.evaluate((e) => { if (e.closest('.ecran,.feuillet-corps')) e.scrollIntoView({ block: 'center' }); });
+    // « D'accord » ne répond pas au doigt juste après un linge posé : comme une vraie main, on attend qu'il se rallume.
+    for (let i = 0; i < 40 && (await l.evaluate((e) => 'frais' in e.dataset)); i++) await p.waitForTimeout(50);
     const r = await l.boundingBox();
     const appuyer = async () => { await p.evaluate(() => { window.__ev = []; }); await p.bas(r.x + r.width / 2, r.y + r.height / 2); await p.waitForTimeout(ms); await p.haut(); await p.waitForTimeout(40); };
     await appuyer();
-    // Le navigateur piloté avale parfois un appui juste après un glissé : on rappuie, et on le dit.
-    if (doigt && !(await p.evaluate(() => (window.__ev ?? ['click']).some((e) => e.includes('click'))).catch(() => true))) { p.perdus++; console.log(`   appui sans clic, on recommence : ${await l.innerText().catch(() => '?')}`); await appuyer(); }
+    // Un appui sans effet est une faute du jeu : on rappuie pour voir la suite, mais la vérification échoue.
+    if (doigt && !(await p.evaluate(() => (window.__ev ?? ['click']).some((e) => e.includes('click'))).catch(() => true))) { ko(false, `appui perdu : ${await l.innerText().catch(() => '?')}`); await appuyer(); }
   };
-  /** Appuyé, relâché, mais aucun clic : on rappuie pour finir la partie, et c'est compté comme une faute. */
-  p.perdus = 0;
   p.but = (nom) => p.getByRole('button', { name: nom });
   p.phase = () => p.evaluate(() => { const t = document.querySelector('.jeu'); return t ? t.dataset.phase : document.querySelector('.fin') ? 'fin' : 'ailleurs'; });
   await p.addInitScript(() => { window.__ev = []; for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'touchcancel', 'contextmenu']) window.addEventListener(t, (e) => { window.__ev.push(`${Math.round(performance.now())} ${t} ${e.target.className?.baseVal ?? e.target.className ?? ''}`.slice(0, 60)); window.__ev = window.__ev.slice(-9); }, true); });
@@ -97,7 +97,7 @@ export const surLeFil = (p) => p.evaluate(() => [...document.querySelectorAll('.
 export const pose = (p) => p.waitForTimeout(300);
 
 /** Glisser un vêtement jusqu'à une place, comme une vraie main : par étapes, et en visant du regard. */
-export async function glisser(p, de, vers, { milieu = null } = {}) {
+export async function glisser(p, de, vers, { milieu = null, sec = false } = {}) {
   const leve = p.doigt ? Math.min(de.h * 0.5, 64) : 0;
   const Y = Math.min(p.viewportSize().height - 4, vers.y + leve);
   await p.bas(de.x, de.y);
@@ -108,7 +108,7 @@ export async function glisser(p, de, vers, { milieu = null } = {}) {
   }
   await p.waitForTimeout(40);
   await p.haut();
-  await pose(p);
+  if (!sec) await pose(p);
 }
 /** Déplace `v` à la place `k` (à partir de 0) d'une des trois façons. */
 export async function mettre(p, v, k, facon, opt) {
@@ -157,9 +157,9 @@ export const mesure = (p) => p.evaluate(() => {
     if (b.left < -1 || b.right > W + 1) r.dehors.push(nom(e));
     if (e.closest('.jeu,.accueil') && !e.closest('.feuillet-corps') && (b.top < -1 || b.bottom > H + 1)) r.dehors.push(`${nom(e)} (${Math.round(b.bottom)} sur ${H})`);
     const x = b.left + b.width / 2, y = b.top + b.height / 2;
-    if (x > 0 && x < W && y > 0 && y < H) { const q = document.elementFromPoint(x, y); if (q && !z.contains(q) && !q.contains(z) && !q.closest('.depart') && !q.closest('.tenu-par') && !e.closest('.reglages,.registre,.feuillet-corps')) r.couvert.push(`${nom(e)} < ${nom(q)}`); }
+    if (x > 0 && x < W && y > 0 && y < H) { const q = document.elementFromPoint(x, y); if (q && !z.contains(q) && !q.contains(z) && !q.closest('.depart') && !q.closest('.tenu-par') && !q.closest('[data-glisse]') && !e.closest('.reglages,.registre,.feuillet-corps')) r.couvert.push(`${nom(e)} < ${nom(q)}`); }
   }
-  for (const e of document.querySelectorAll('.consigne p,.bouton-texte,.plaque,.bout span,.fenetre .nom,.presents .nom,.code,.etiquette-titre,.mot')) {
+  for (const e of document.querySelectorAll('.consigne p,.bouton-texte,.plaque,.bout span,.fenetre .nom,.presents .nom,.code,.etiquette-titre,.mot,.linge-nom')) {
     if (!vis(e)) continue; const b = e.getBoundingClientRect();
     if (e.scrollWidth > e.clientWidth + 2 && e.clientWidth) r.coupe.push(`${nom(e)} +${e.scrollWidth - e.clientWidth}`);
     if (b.left < -1 || b.right > W + 1) r.coupe.push(`${nom(e)} sort de l’écran`);
@@ -172,6 +172,8 @@ export const mesure = (p) => p.evaluate(() => {
     const t = e.firstChild; if (!t?.data || e.closest('[data-vent],[data-tombe],[data-tenu],[data-glisse]')) continue;
     for (const m of t.data.matchAll(/[^ \u00a0-]+/g)) { const g = document.createRange(); g.setStart(t, m.index); g.setEnd(t, m.index + m[0].length); if (new Set([...g.getClientRects()].map((x) => Math.round(x.top))).size > 1) r.coupe.push(`« ${t.data} » coupé en plein mot`); }
   }
+  // À qui est chaque vêtement : toujours écrit.
+  for (const e of document.querySelectorAll('.fil .place')) if (!e.querySelector('.linge-nom')?.textContent.trim()) r.coupe.push(`${nom(e)} sans prénom`);
   // Rien ne se marche dessus : bouts du fil, linge, boutons, consigne.
   if (jeu && !modale) {
     const pieces = [...document.querySelectorAll('.haut > *,.scene > .bout,.bouts,.fil .place,.ecrire-linge > .linge,.etiquette,.mots,.mains > *,.serre,.attente > *')].filter((e) => vis(e) && !e.closest('.pancarte,[data-glisse],[data-tenu],[data-vent]') && e.getBoundingClientRect().width > 1);

@@ -4,12 +4,14 @@ De 2 à 10 joueurs, tous ensemble contre le fil. Tout est dans `packages/engine/
 
 1. **L'étiquette.** Chacun reçoit un ou plusieurs nombres secrets entre 1 et 100, tous différents. Personne
    n'a le droit de les dire.
-2. **Le thème.** Un sujet et deux bouts : « Animaux », à 1 le plus inoffensif, à 100 le plus dangereux.
+2. **Le thème.** Il dit quoi citer, et ses deux bouts font l'échelle : « Un animal plus ou moins
+   dangereux », à 1 totalement inoffensif, à 100 je ne reviens pas vivant.
 3. **L'exemple.** Pour chaque nombre, on donne un exemple à la bonne hauteur, sans dire de chiffre. Un
    chiffre est refusé, un nombre seul en toutes lettres aussi (« quarante-deux ») ; « Sept nains » passe.
 4. **Le rangement.** Tout le linge est sur le fil, dans le désordre. On le déplace ensemble, du plus petit au plus
    grand. Déplacer un vêtement remet les accords à zéro : on ne retourne que quand tout le monde a dit « d'accord »
-   sur le même ordre.
+   sur le même ordre. Juste après un vêtement posé, le bouton « d'accord » ne répond pas pendant 0,7 s : rien ne
+   se valide par mégarde.
 5. **On retourne.** Les étiquettes se lisent une par une, de gauche à droite. Chaque faute coûte une pince.
 6. **Gagner.** Finir la dernière manche avec au moins une pince. À zéro, tout le linge est par terre.
 

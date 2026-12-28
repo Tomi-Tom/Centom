@@ -1,7 +1,7 @@
 // Une partie entière sur un seul appareil : local.mjs <taille> <joueurs> [option=valeur …]
 // Chacun lit son nombre en maintenant l'étiquette ; le linge est rangé avec ce qui a été lu.
 // `fautes=0,2,0` : combien de fautes faire exprès à chaque manche. `clavier=true` : tout au clavier.
-import { NOMS, album, appareil, bilan, exemple, exige, ko, lire, mettre, ouvrir, planche, pose, surLeFil } from './outils.mjs';
+import { NOMS, album, appareil, bilan, exemple, exige, glisser, ko, lire, mettre, ouvrir, planche, pose, surLeFil } from './outils.mjs';
 
 const [T, N, ...regles] = process.argv.slice(2);
 const n = Number(N);
@@ -122,6 +122,13 @@ for (let tour = 0; tour < 400; tour++) {
     for (let k = 0; k < cible.length; k++) if ((await surLeFil(p))[k].v !== cible[k]) await bouger(cible[k], k);
     ko(JSON.stringify((await surLeFil(p)).map((x) => x.v)) === JSON.stringify(cible), `manche ${m} : le linge est rangé comme on voulait`);
     if (m === 1 && !clavier) {
+      const l1 = await surLeFil(p), d = await p.but('On est tous d’accord').boundingBox();
+      await glisser(p, l1[0], l1[1], { sec: true });
+      await p.bas(d.x + d.width / 2, d.y + d.height / 2); await p.waitForTimeout(30); await p.haut();
+      await p.waitForTimeout(250);
+      ko((await p.phase()) === 'rangement', 'un appui sur « d’accord » juste après un glissé ne valide rien');
+      await p.waitForTimeout(700);
+      if ((await surLeFil(p))[0].v !== cible[0]) await mettre(p, cible[0], 0, 'touche');
       await p.tape(p.but('Revoir un nombre'));
       await vue('revoir');
       const vus = await lire(p, () => vue('revoir-ouvert', { attente: 60 }), '.memoire .etiquette-prise');

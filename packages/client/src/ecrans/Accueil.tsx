@@ -36,7 +36,7 @@ const EXEMPLES = [
   { texte: 'Hamster', nombre: 4, t: 4 },
   { texte: 'Oie vexée', nombre: 38, t: 0 },
   { texte: 'Sanglier', nombre: 67, t: 2 },
-  { texte: 'Hippopotame', nombre: 96, t: 1 },
+  { texte: 'Requin', nombre: 96, t: 1 },
 ] as const;
 
 export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surThemes }: { reprises: Reprise[]; surLocal: () => void; surEnLigne: (e: Entree | null) => void; surRegles: () => void; surThemes: () => void }) {
@@ -60,7 +60,7 @@ export function Accueil({ reprises, surLocal, surEnLigne, surRegles, surThemes }
             <div className="deux-voies">
               <section>
                 <h2>Autour de cet écran</h2>
-                <p>De 2 à 10, on se passe la souris pour lire son nombre et on range tous ensemble.</p>
+                <p>De 2 à 10. Chacun lit son nombre à son tour devant l’écran, puis on range tous ensemble.</p>
                 <Bouton onClick={surLocal}>Jouer ici</Bouton>
               </section>
               <section>
@@ -126,9 +126,9 @@ function Demonstration() {
   const h = Math.floor(Math.min(ch - 12, w * 0.95));
   return (
     <div className="demo">
-      <p className="demo-titre">Animaux</p>
-      <Bout texte="le plus inoffensif" />
-      <Bout cent texte="le plus dangereux" />
+      <p className="demo-titre">Un animal plus ou moins dangereux</p>
+      <Bout texte="inoffensif" />
+      <Bout cent texte="très dangereux" />
       <div className="demo-fil" ref={boite}>
         {W > 0 && <Cordes W={W} H={H} cordes={Array.from({ length: rangs }, (_, r) => ({ y: 9 + ch * r, creux: 5 }))} />}
         {w > 0 &&

@@ -139,6 +139,17 @@ export function Fil(p: FilProps) {
       window.removeEventListener('pointercancel', haut);
     };
   }, [suivre, finir, surPrendre]);
+  // Au doigt, le navigateur n'a rien à deviner sur le linge (défilement, élan, double appui) :
+  // sans cela, il croit la page lancée après un glissé et avale l'appui suivant, même sur un bouton.
+  useEffect(() => {
+    const b = boite.current;
+    if (!b) return;
+    const seul = (e: TouchEvent) => {
+      if (e.cancelable && (e.target as Element).closest(b.dataset.main ? '.place' : '.place:not([data-fixe])')) e.preventDefault();
+    };
+    b.addEventListener('touchstart', seul, { passive: false });
+    return () => b.removeEventListener('touchstart', seul);
+  }, [boite]);
   // Quelqu'un l'a attrapé avant moi, ou la partie a avancé : la main s'ouvre.
   useEffect(() => {
     if (glisse !== null && main !== glisse) finir(false);

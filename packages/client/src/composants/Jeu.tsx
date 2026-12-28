@@ -53,6 +53,8 @@ export interface JeuProps {
 }
 
 const RIEN: readonly Tenue[] = [];
+/** Après avoir posé un linge, le temps pendant lequel « d'accord » ne répond pas au doigt. */
+const REPOS = 700;
 
 export function Jeu(props: JeuProps) {
   const { vue, partage, jouer, bloque = false, tenues = RIEN } = props;
@@ -125,8 +127,16 @@ export function Jeu(props: JeuProps) {
     },
     [jouer],
   );
+  /** Le linge vient d'être posé : le doigt est encore là, on ne valide rien par mégarde. */
+  const [frais, setFrais] = useState(0);
+  useEffect(() => {
+    if (!frais) return;
+    const t = window.setTimeout(() => setFrais(0), REPOS);
+    return () => window.clearTimeout(t);
+  }, [frais]);
   const lacher = useCallback(() => {
     lacherIci();
+    setFrais(Date.now());
     prevenirLacher?.();
   }, [prevenirLacher]);
   const decaler = (pas: number) => {
@@ -185,21 +195,20 @@ export function Jeu(props: JeuProps) {
 
   // ─── Les voisins ───
   const joueurs = vue.joueurs.filter((j) => !j.parti || vue.participants.includes(j.id));
-  const voisins: Voisin[] = joueurs.map((j) => {
-    const attendu = vue.attendus.includes(j.id);
-    const joue = vue.participants.includes(j.id);
-    const tient = tenues.some((t) => t.de === j.id);
-    return {
-      id: j.id,
-      nom: j.nom,
-      t: j.tissu,
-      moi: !partage && j.id === moi,
-      absent: j.parti || (props.absents ?? []).includes(j.id),
-      fait: joue && !attendu && phase !== 'bilan' && phase !== 'pose' && !(vue.courant !== null) && !(partage && phase === 'rangement'),
-      attendu: joue && attendu && !(partage && phase === 'rangement'),
-      note: !joue ? 'à la prochaine' : tient ? 'range' : phase === 'rangement' && !partage && !attendu ? 'd’accord' : undefined,
-    };
-  });
+  const voisins: Voisin[] = joueurs.map((j) => ({ id: j.id, nom: j.nom, t: j.tissu, moi: !partage && j.id === moi, ...ouEnEst(j.id, j.parti) }));
+  function ouEnEst(id: number, parti: boolean): Pick<Voisin, 'etat' | 'note'> {
+    if (parti) return { etat: 'parti', note: 'parti' };
+    if (props.absents?.includes(id)) return { etat: 'parti', note: 'absent' };
+    if (!vue.participants.includes(id)) return { etat: 'attend', note: 'à la prochaine' };
+    if (tenues.some((t) => t.de === id)) return { etat: 'range', note: 'range' };
+    const attendu = vue.attendus.includes(id);
+    if (phase === 'pose') return attendu ? { etat: 'range', note: 'étend son linge' } : { etat: 'attend', note: '' };
+    // Autour d'un seul écran, on range et on se met d'accord à voix haute.
+    if (phase === 'rangement') return partage ? { etat: 'attend', note: '' } : attendu ? { etat: 'pense', note: 'réfléchit' } : { etat: 'pret', note: 'd’accord' };
+    if (phase !== 'ecriture') return { etat: 'attend', note: '' };
+    if (attendu) return partage && id !== moi ? { etat: 'attend', note: 'attend son tour' } : vue.lus.includes(id) ? { etat: 'pense', note: 'a lu, réfléchit' } : { etat: 'lit', note: 'n’a pas lu' };
+    return vue.linge.some((v) => v.de === id && !v.ecrit) ? { etat: 'attend', note: 'attend son tour' } : { etat: 'pret', note: 'a écrit' };
+  }
   const [gauche, droite] = useMemo(() => (forme === 'table' ? repartir(voisins) : [null, null]), [forme, JSON.stringify(voisins)]);
 
   const changeable = phase === 'ecriture' && vue.fil.length === 0;
@@ -329,6 +338,7 @@ export function Jeu(props: JeuProps) {
                 setRetouche(null);
               }}
               surAutres={() => jouer({ t: 'autres', v: aEcrire.id })}
+              surLue={() => !vue.lus.includes(moi!) && jouer({ t: 'lire' })}
             >
               {autreTheme}
             </Ecrire>
@@ -366,7 +376,7 @@ export function Jeu(props: JeuProps) {
                 (monTour ? (
                   <>
                     {partage ? <Etiquette linge={vue.moi!.linge.filter((v) => v.id === vue.courant)} titre="Mon nombre" petite /> : mesNombres}
-                    <Bouton t={tissuDe(moi!)} disabled={bloque} onClick={() => jouer({ t: 'poser' })} touche="D">
+                    <Bouton t={tissuDe(moi!)} disabled={bloque} data-frais={frais || undefined} onClick={() => !frais && jouer({ t: 'poser' })} touche="D">
                       C’est sa place
                     </Bouton>
                   </>
@@ -386,7 +396,7 @@ export function Jeu(props: JeuProps) {
                     mesNombres
                   )}
                   {(partage || moi !== null) && (
-                    <Bouton genre={!partage && !monTour ? 'ruban' : 'tisse'} disabled={bloque} onClick={daccord} touche="D">
+                    <Bouton genre={!partage && !monTour ? 'ruban' : 'tisse'} disabled={bloque} data-frais={frais || undefined} onClick={() => !frais && daccord()} touche="D">
                       {partage ? 'On est tous d’accord' : monTour ? `D’accord${vue.participants.length > 2 && vue.participants.length > vue.attendus.length ? `, ${vue.participants.length - vue.attendus.length} sur ${vue.participants.length}` : ''}` : 'J’hésite encore'}
                     </Bouton>
                   )}
@@ -455,10 +465,10 @@ function Attente({ vue, voisins, t, fenetres, surRetouche }: { vue: VuePartie; v
       {!fenetres && (
         <ul className="presents">
           {voisins.map((v) => (
-            <li key={v.id} data-attendu={v.attendu || undefined} data-absent={v.absent || undefined}>
+            <li key={v.id} data-etat={v.etat}>
               <Echantillon t={v.t} />
               <span className="nom">{v.nom}</span>
-              {v.absent ? <small>absent</small> : v.attendu ? <small>{vue.courant !== null ? 'étend' : 'cherche'}</small> : vue.participants.includes(v.id) && vue.courant === null ? <Coche /> : null}
+              {v.etat === 'pret' ? <Coche /> : <small>{v.etat === 'pense' ? 'réfléchit' : v.note}</small>}
             </li>
           ))}
         </ul>

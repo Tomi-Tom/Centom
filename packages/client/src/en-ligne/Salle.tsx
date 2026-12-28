@@ -80,7 +80,7 @@ export function Salle({ vue, envoyer, erreur, bandeau, surPartir }: { vue: VueSa
   };
   const monTissu = vue.membres.find((m) => m.id === vue.moi)?.tissu;
   const nomHote = vue.membres.find((m) => m.id === vue.hote)?.nom ?? '…';
-  const voisins = useMemo<Voisin[]>(() => vue.membres.map((m) => ({ id: m.id, nom: m.nom, t: m.tissu, absent: !m.connecte, moi: m.id === vue.moi })), [vue.membres, vue.moi]);
+  const voisins = useMemo<Voisin[]>(() => vue.membres.map((m) => ({ id: m.id, nom: m.nom, t: m.tissu, etat: m.connecte ? 'attend' : 'parti', note: m.connecte ? '' : 'absent', moi: m.id === vue.moi })), [vue.membres, vue.moi]);
   return (
     <Cadre className="salle en-ligne" surRetour={surPartir} retour="Quitter" voisins={voisins}>
       {bandeau}

@@ -46,7 +46,7 @@ export function tendre(n: number, W: number, H: number, forme: Forme): Tendu {
   // Le linge grandit avec l'écran : un vêtement perdu au milieu d'un mur ne se lit pas de loin.
   const plafond = forme === 'table' ? Math.max(280, W * 0.2) : 300;
   const marge = forme === 'table' ? 14 : cw < 170 ? 5 : 10;
-  const h0 = Math.min(ch - (ch < 80 ? 3 : 10), forme === 'table' ? Math.max(330, W * 0.22) : 280);
+  const h0 = Math.min(ch - (forme === 'table' ? 22 : ch < 80 ? 4 : 10), forme === 'table' ? Math.max(330, W * 0.22) : 280);
   const w = Math.floor(Math.min(cw - marge, plafond, Math.max(h0 * 2.6, 130)));
   const h = Math.floor(Math.min(h0, w * 1.18));
   const pas = Math.min(ch, h + (forme === 'table' ? 60 : 46));
@@ -75,7 +75,8 @@ export function plusProche(places: readonly Place[], x: number, y: number): numb
   return mieux;
 }
 
-const large = (mot: string): number => [...mot].reduce((n, c) => n + (/[mwMWŒœ@]/.test(c) ? 0.68 : /[A-ZÀ-Ý]/.test(c) ? 0.53 : /[iljtfr'’.,! ]/.test(c) ? 0.28 : 0.45), 0);
+/** La largeur d'un mot, en tailles de lettre. */
+export const large = (mot: string): number => [...mot].reduce((n, c) => n + (/[mwMWŒœ@]/.test(c) ? 0.68 : /[A-ZÀ-Ý]/.test(c) ? 0.53 : /[iljtfr'’.,! ]/.test(c) ? 0.28 : 0.45), 0);
 
 /** Combien de lignes prend ce texte à cette taille ; `Infinity` si un mot ne tient pas. */
 export function lignes(texte: string, taille: number, w: number): number {

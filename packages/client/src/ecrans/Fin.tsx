@@ -50,7 +50,7 @@ export function Fin({ vue, surRejouer, surSalle, salle = 'Changer les réglages'
     return `${nomme(v.texte)} de ${nomDe(vue, v.de)} valait ${v.nombre}, et vous l’aviez mis ${ou}.`;
   })();
   return (
-    <Cadre className="fin" surRetour={surSortir} retour="Quitter" voisins={vue.joueurs.filter((j) => !j.parti).map((j) => ({ id: j.id, nom: j.nom, t: j.tissu, fait: gagne }))}>
+    <Cadre className="fin" surRetour={surSortir} retour="Quitter" voisins={vue.joueurs.filter((j) => !j.parti).map((j) => ({ id: j.id, nom: j.nom, t: j.tissu, etat: gagne ? 'pret' : 'attend', note: '' }))}>
       {bandeau}
       <main>
         <div className="verdict">

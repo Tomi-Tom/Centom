@@ -170,6 +170,11 @@ describe('une manche', () => {
     p = jouer(jouer(p, 1, { t: 'autres', v: v.id }), 1, { t: 'ecrire', v: v.id, texte: v.mots[0]! });
     expect(attendus(p)).toEqual([2, 3]);
   });
+  it('la table sait qui a lu son nombre, jamais lequel', () => {
+    const p = jouer(jouer(table(3), 2, { t: 'lire' }), 2, { t: 'lire' });
+    expect(vuePour(p, 1).lus).toEqual([2]);
+    expect(vuePour(p, 1).linge.every((v) => v.nombre === null)).toBe(true);
+  });
   it('on change de thème si la moitié de la table le veut, avant d’étendre', () => {
     let p = table(5);
     p = jouer(p, 1, { t: 'envie', oui: true });

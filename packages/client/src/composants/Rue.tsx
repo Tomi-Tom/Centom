@@ -4,7 +4,7 @@
  */
 import type { ReactNode } from 'react';
 
-import { tissu } from '../lib/tissus.js';
+import { motif, tissu } from '../lib/tissus.js';
 
 export function Rue({ gauche, droite, seuil = false }: { gauche?: ReactNode; droite?: ReactNode; seuil?: boolean }) {
   return (
@@ -55,39 +55,29 @@ const Lointain = () => (
   </svg>
 );
 
-/** Une fenêtre : quelqu'un, son rideau, et où il en est. Volets fermés : personne. */
+/** Où en est quelqu'un. `parti` : volets fermés ; `sorti` : la pièce sans personne, à l'accueil. */
+export type Etat = 'sorti' | 'attend' | 'lit' | 'pense' | 'pret' | 'range' | 'parti';
 export interface Voisin {
   id: number;
   nom: string;
   t: number;
+  etat: Etat;
+  /** Son état en un ou deux mots : l'image n'est jamais seule à le dire. */
+  note: string;
   moi?: boolean;
-  absent?: boolean;
-  /** A fait ce qu'on attendait. */
-  fait?: boolean;
-  /** On attend quelque chose de lui. */
-  attendu?: boolean;
-  /** Ce qu'il est en train de faire, en deux mots. */
-  note?: string | undefined;
 }
 
 export function Fenetre({ v }: { v: Voisin | null }) {
   if (!v) return <div className="fenetre vide" aria-hidden="true">{ouvrant}</div>;
   return (
-    <div className="fenetre" data-voisin={v.nom} data-absent={v.absent || undefined} data-fait={v.fait || undefined} data-attendu={v.attendu || undefined}>
+    <div className="fenetre" data-voisin={v.nom} data-etat={v.etat}>
       {ouvrant}
-      <span className="vitre" style={{ color: tissu(v.t).encre }}>
-        <Rideau t={v.t} />
-        {v.fait && !v.absent && <Coche />}
-        {v.attendu && !v.absent && !v.fait && (
-          <span className="points" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-        )}
+      <span className="vitre">
+        <Piece id={v.id} t={v.t} leve={v.etat === 'pret'} vide={v.etat === 'sorti'} />
+        <Signe etat={v.etat} />
       </span>
       <span className="nom">{v.nom}</span>
-      <span className="note">{v.absent ? 'absent' : (v.note ?? (v.moi ? 'toi' : ''))}</span>
+      <span className="note">{v.note || (v.moi ? 'toi' : '')}</span>
     </div>
   );
 }
@@ -97,12 +87,93 @@ const ouvrant = (
     <i className="volet d" />
   </>
 );
-const Rideau = ({ t }: { t: number }) => (
-  <svg className="rideau" viewBox="0 0 100 90" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M0 0 H46 C40 34 22 52 10 90 H0 Z M100 0 H54 C60 34 78 52 90 90 H100 Z" fill={`url(#motif-${t})`} />
-    <path d="M0 0 H46 C40 34 22 52 10 90 M100 0 H54 C60 34 78 52 90 90" fill="none" stroke={tissu(t).fil} strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
-  </svg>
-);
+
+/** Au-dessus de la tête : une étiquette à lire, trois points, une pince, ou c'est fait. */
+function Signe({ etat }: { etat: Etat }) {
+  if (etat === 'pret') return <Coche />;
+  if (etat === 'pense')
+    return (
+      <span className="points" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+    );
+  if (etat !== 'lit' && etat !== 'range') return null;
+  return (
+    <svg className="signe" viewBox="0 0 34 34" aria-hidden="true">
+      <circle cx="17" cy="17" r="16" fill="#fff" stroke="#17334a" strokeWidth="2" />
+      {etat === 'lit' ? (
+        <path d="M8 13 q2.5 -3 5 0 t5 0 t5 0 t3 0 M9 13 L11.5 25 H22.5 L25 13" fill="none" stroke="#17334a" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      ) : (
+        <path d="M13 7 L15.5 27 M21 7 L18.5 27 M12 16 H22" fill="none" stroke="#b06f1f" strokeWidth="4" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
+
+const COIFFES = [
+  'M21 58 a14 14 0 0 1 28 0 q-6 -7 -14 -7 t-14 7 z M35 45 a5.5 5.5 0 1 1 .1 0 z',
+  'M20 72 V58 a15 15 0 0 1 30 0 V72 h-6 V58 h-18 V72 z',
+  'M21 57 q-3 -7 4 -9 q2 -6 9 -4 q8 -3 11 4 q6 3 4 9 q-6 -5 -14 -5 t-14 5 z',
+  'M19 56 h33 q4 0 4 3 h-9 v-3 a13 13 0 0 0 -26 0 z M22 55 a13 12 0 0 1 26 0 z',
+] as const;
+
+/** Une vraie pièce, éclairée, et quelqu'un dedans qui porte son tissu. Chaque maison a la sienne. */
+const Piece = ({ id, t, leve, vide }: { id: number; t: number; leve: boolean; vide: boolean }) => {
+  const s = tissu(t);
+  const mur = ['#ffe7ae', '#ffdcb8', '#e9efc4', '#ffe0cf'][id % 4]!;
+  return (
+    <svg className="piece" viewBox="0 0 70 108" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <rect y="-60" x="-60" width="190" height="170" fill={mur} />
+      <path d="M-60 88 H130 V110 H-60 Z" fill="#c98d55" />
+      <ellipse cx="35" cy="42" rx="33" ry="38" fill="#fffbe6" opacity=".75" />
+      {id % 2 ? (
+        <g>
+          <path d="M49 45 h14 v17 h-14 z" fill="#fff" stroke="#a8632b" strokeWidth="2" />
+          <path d="M50 60 l4 -7 3 4 2 -3 3 6 z" fill="#2c7f86" />
+        </g>
+      ) : (
+        <path d="M46 62 H64 M48 62 V52 h3 v10 M53 62 V49 h4 v13 M59 62 l1 -11 3 .4 -1 10.6" fill="none" stroke="#a8432f" strokeWidth="2.4" />
+      )}
+      {!vide && <g>
+        {leve && <path d="M20 88 Q8 78 11 64 M50 88 Q62 78 59 64" fill="none" stroke={s.fil} strokeWidth="9" strokeLinecap="round" />}
+        {leve && <path d="M20 88 Q8 78 11 64 M50 88 Q62 78 59 64" fill="none" stroke={s.corps} strokeWidth="6.5" strokeLinecap="round" />}
+        <path d="M10 110 Q10 81 28 78 H42 Q60 81 60 110 Z" fill={s.corps} />
+        <path d="M10 110 Q10 81 28 78 H42 Q60 81 60 110 Z" fill={motif(t)} stroke={s.fil} strokeWidth="1.6" />
+        <path d="M30 72 h10 v7 q-5 5 -10 0 z" fill="#8a5a3c" />
+        <circle cx="35" cy="61" r="12.5" fill="#a87048" />
+        <path d={COIFFES[(id * 3 + 1) % 4]} fill="#3b2a2a" />
+        <path d="M30.5 61.5 v1.5 M39.5 61.5 v1.5" stroke="#2a1c1c" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M31.5 67 q3.5 3 7 0" fill="none" stroke="#2a1c1c" strokeWidth="1.6" strokeLinecap="round" />
+      </g>}
+      {/* Sur le rebord : un pot de fleurs, un chat, ou une tasse. */}
+      {id % 3 === 0 ? (
+        <g>
+          <path d="M53 108 l-2 -12 h15 l-2 12 z" fill="#c4532f" />
+          <path d="M58 96 V86 M58 92 l-5 -6 M59 92 l6 -7" stroke="#17734a" strokeWidth="2" />
+          <g fill="#d6267f">
+            <circle cx="58" cy="84" r="4" />
+            <circle cx="52" cy="86" r="3.4" />
+            <circle cx="65" cy="84" r="3.4" />
+          </g>
+        </g>
+      ) : id % 3 === 1 ? (
+        <path d="M3 108 V95 l1 -8 4 4 h4 l4 -4 1 8 q5 5 5 13 z M22 108 q8 -2 5 -10" fill="#2b2f3a" stroke="#2b2f3a" strokeWidth="1.5" />
+      ) : (
+        <g fill="none" stroke="#2f86ad" strokeWidth="2.4">
+          <path d="M53 99 h10 v9 h-10 z" fill="#fff" />
+          <path d="M63 101 q5 0 4 3 t-4 2" />
+        </g>
+      )}
+      {/* Les rideaux, tirés de chaque côté. */}
+      <g fill={motif(t)} stroke={s.fil} strokeWidth="1.2">
+        <path d="M-60 -60 H14 C14 20 12 40 3 66 L0 110 H-60 Z" />
+        <path d="M130 -60 H56 C56 20 58 40 67 66 L70 110 H130 Z" />
+      </g>
+    </svg>
+  );
+};
 export const Coche = ({ className = '' }: { className?: string }) => (
   <svg className={`ok ${className}`} viewBox="0 0 34 34" aria-hidden="true">
     <circle cx="17" cy="17" r="16" fill="#fff" stroke="#17734a" strokeWidth="2" />
@@ -112,7 +183,7 @@ export const Coche = ({ className = '' }: { className?: string }) => (
 
 /** Cinq étages de chaque côté : on remplit en alternant, du haut vers le bas. */
 const ETAGES = 5;
-export function repartir(l: readonly Voisin[]): [ReactNode, ReactNode] {
+export function repartir(l: readonly (Voisin | null)[]): [ReactNode, ReactNode] {
   const cote = (k: number) => {
     const ici = l.filter((_, i) => i % 2 === k);
     return Array.from({ length: ETAGES }, (_, i) => <Fenetre key={ici[i]?.id ?? `v${i}`} v={ici[i] ?? null} />);

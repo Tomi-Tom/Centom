@@ -124,6 +124,8 @@ export interface Manche {
   accords: { id: number; fil: string }[];
   /** Ceux que ce thème n'inspire pas. */
   envies: number[];
+  /** Ceux qui ont ouvert leur étiquette : la table voit qui réfléchit déjà. */
+  lus: number[];
   bilan: Bilan | null;
 }
 export interface Partie {
@@ -150,7 +152,9 @@ export type Action =
   | { t: 'poser' }
   | { t: 'accord'; oui: boolean }
   /** Ce thème ne m'inspire pas. */
-  | { t: 'envie'; oui: boolean };
+  | { t: 'envie'; oui: boolean }
+  /** J'ai lu mon nombre. */
+  | { t: 'lire' };
 
 /** Une faute que le joueur peut lire. */
 export class ErreurCentom extends Error {}
@@ -309,6 +313,7 @@ function distribuer(p: Partie, sujet: Sujet, numero: number): Partie {
     tour: p.options.pose === 'tour' ? linge.map((v) => v.id) : [],
     accords: [],
     envies: [],
+    lus: [],
     bilan: null,
   };
   p.rng = h.etat();
@@ -401,6 +406,9 @@ export function jouer(avant: Partie, id: number, action: Action): Partie {
       if (!peutChanger(p)) refuser('Le linge est déjà étendu : on garde ce thème.');
       m.envies = m.envies.filter((x) => x !== id);
       if (action.oui) m.envies.push(id);
+      return p;
+    case 'lire':
+      if (!m.lus.includes(id)) m.lus.push(id);
       return p;
   }
 }
@@ -565,6 +573,7 @@ export interface VuePartie {
   tour: number[];
   attendus: number[];
   envies: number[];
+  lus: number[];
   seuil: number;
   bilan: Bilan | null;
   /** Rien qu'à la fin de la partie. */
@@ -595,6 +604,7 @@ export function vuePour(p: Partie, id: number | null): VuePartie {
     tour: m.tour,
     attendus: attendus(p),
     envies: m.envies,
+    lus: m.lus,
     seuil: seuilEnvies(p),
     bilan: m.bilan,
     histoire: p.phase === 'fin' ? p.histoire : [],

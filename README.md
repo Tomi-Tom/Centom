@@ -90,18 +90,21 @@ par la page, coupables, sans voix.
 
 `lib/ecran.ts` pose `data-forme` sur la page : `poche` (téléphone et tablette debout), `couche` (téléphone
 couché), `table` (ordinateur, tablette couchée : toute la rue, chacun à sa fenêtre).
+À sa fenêtre, chacun porte son tissu et montre où il en est : n'a pas lu, a lu et réfléchit, a écrit, range,
+d'accord ; parti ou absent, ses volets se ferment.
 
 - **Sur téléphone, plusieurs fils** qui se lisent comme un texte, de gauche à droite puis en dessous. La couleur
   de la corde va du bleu (1) au rouge (100). Sur ordinateur, un seul grand fil tant que le linge reste lisible.
 - **Trois gestes** : glisser ; toucher un vêtement puis une place ; ou les boutons « plus petit », « plus grand ».
-  Au doigt, le linge monte au-dessus de la main.
+  Au doigt, le linge monte au-dessus de la main. Un appui compte au lever du doigt, et le navigateur ne traite
+  aucun geste sur le linge : sinon il avale l'appui qui suit un glissé.
 - **Le clavier.** Flèches et Espace pour ranger, D pour « d'accord », M maintenue lit l'étiquette, Entrée valide, Échap ferme.
 
 ## Les thèmes et les mots
 
 341 thèmes écrits pour le jeu, en quatorze familles, dont un rayon piquant à cocher. S'y ajoutent 555
-univers de passionnés, tirés des rayons d'Undertom : chacun reçoit des thèmes qui lui vont (du plus connu au plus
-pointu, du plus gentil au plus redoutable).
+univers de passionnés, tirés des rayons d'Undertom : chacun reçoit de trois à sept thèmes (« un truc à mimer »,
+« un souvenir marquant »). La règle d'écriture : le titre dit quoi citer, les deux bouts sont son échelle.
 
 `npm run mots` relit la réserve d'Undertom (rangée à côté) et l'enregistre dans le moteur : 59 494 mots lus dans
 600 rayons, 597 laissés parce qu'ils contiennent un chiffre, 34 893 mots différents gardés. Ils servent

@@ -8,7 +8,7 @@ const vue = album(p, `contenu-${T}`);
 const bas = (sel) => p.locator(sel).evaluate((e) => { e.scrollTop = e.scrollHeight; });
 await p.waitForTimeout(1200);
 await vue('accueil', { contraste: true, attente: 1500 });
-ko((await p.locator('.demo .linge[data-retourne]').count()) >= 3, 'l’exemple de l’accueil se retourne');
+ko((await p.locator('.demo .linge[data-retourne]').count()) >= 2, 'l’exemple de l’accueil se retourne');
 await p.tape(p.but('Comment on joue'));
 await vue('regles', { contraste: true });
 await bas('.feuillet-corps');

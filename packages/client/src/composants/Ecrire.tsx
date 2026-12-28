@@ -25,6 +25,7 @@ export function Ecrire({
   note,
   surEcrire,
   surAutres,
+  surLue,
   children,
 }: {
   linge: MonLinge;
@@ -38,6 +39,8 @@ export function Ecrire({
   note?: string | null;
   surEcrire: (texte: string) => void;
   surAutres: () => void;
+  /** L'étiquette vient de s'ouvrir. */
+  surLue: () => void;
   /** À côté du bouton : changer de thème. */
   children?: ReactNode;
 }) {
@@ -109,7 +112,7 @@ export function Ecrire({
         )}
         {reste <= 8 && !avecMots && <span className="reste">{reste}</span>}
       </div>
-      <Etiquette key={linge.id} linge={[linge]} titre={titre} touche />
+      <Etiquette key={linge.id} linge={[linge]} titre={titre} touche surLue={surLue} />
       {note && <p className="serre">{typo(note)}</p>}
       {idees && (
         <div className="mots" role="group" aria-label="Mots proposés">

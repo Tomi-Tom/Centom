@@ -4,7 +4,7 @@
  */
 import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 
-import { ajuster, lignes } from '../lib/tendre.js';
+import { ajuster, large, lignes } from '../lib/tendre.js';
 import { motif, tissu } from '../lib/tissus.js';
 
 export type Coupe = 'torchon' | 'drap' | 'tee' | 'debardeur' | 'short';
@@ -43,7 +43,7 @@ function patron(c: Coupe, w: number, h: number): Patron {
         contour: `M${g} ${H} Q${x(0.5)} ${H + 5} ${d} ${H} L${d - 1} ${b} Q${x(0.75)} ${b + 4} ${x(0.5)} ${b} T${g + 1} ${b} Z`,
         pieces: large ? [rect(0, 0, g + bande, h), rect(d - bande, 0, w, h)] : [rect(0, b - bande, w, h)],
         fils: large ? [`M${g + bande + 3} ${H}V${b}M${d - bande - 3} ${H}V${b}`] : [`M${g} ${b - bande - 3}H${d}`],
-        zone: large ? [g + bande + 6, H + 4, l - 2 * bande - 12, t - 6] : [g + 9, H + 7, l - 18, t - bande - 12],
+        zone: large ? [g + bande + 6, H + 6, l - 2 * bande - 12, t - 8] : [g + 9, H + 7, l - 18, t - bande - 12],
         pinces: [0.12, 0.88],
       };
     }
@@ -124,7 +124,7 @@ function dos(texte: string, zw: number, zh: number, w: number, mini: number): { 
       const [pw, ph] = cote ? [zw - c * 1.8 - 8, zh] : [zw - 2, zh - c * 1.36];
       const taille = ajuster(texte, pw, ph, mini, maxTexte);
       const tient = lignes(texte, taille, pw) * taille * 1.06 <= ph;
-      const n = Math.min(c, taille * 1.7) + (tient ? 1000 : 0) + (cote ? 0 : 1);
+      const n = tient ? 1000 + Math.min(c, taille * 1.7) + (cote ? 0 : 1) : (cote ? 100 : 0) - c;
       if (n > note) [note, mieux] = [n, { cote, chiffre: c, taille }];
     }
   }
@@ -149,16 +149,19 @@ export interface LingeProps {
 }
 
 export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tombe = false, mini, nom, coupe, children }: LingeProps) {
-  const c = coupe ?? coupeDe(id, w, h);
+  let c = coupe ?? coupeDe(id, w, h);
+  // Le prénom se lit toujours en entier entre les deux pinces : sinon, un autre patron.
+  if (nom && !coupe && (c === 'tee' || c === 'debardeur') && large(nom) * (mini + 1) + 26 > w * (c === 'tee' ? 0.52 : 0.47)) c = 'torchon';
   const p = patron(c, w, h);
   const s = tissu(t);
   const cle = `l${useId().replace(/\W/g, '')}`;
   const [zx, zy, zw, zh] = p.zone;
-  const etiquetteNom = nom && zh > 74 && zw > 80;
-  const hTexte = etiquetteNom ? zh - 22 : zh;
+  // Un linge très bas : au dos, ni bande ni motif, toute la place va au nombre et au texte.
+  const bas = h < 92;
+  const [dx, dy, dw, dh] = bas ? [9, H + 6, w - 18, h - H - 13] : p.zone;
   const dit = texte || 'rien d’écrit';
   const visible = nombre !== null;
-  const envers = useMemo(() => (visible ? dos(dit, zw, zh, w, mini) : null), [visible, dit, zw, zh, w, mini]);
+  const envers = useMemo(() => (visible ? dos(dit, dw, dh, w, mini) : null), [visible, dit, dw, dh, w, mini]);
   const boite = (x: number, y: number, bw: number, bh: number): CSSProperties => ({ left: x, top: y, width: bw, height: bh });
   const toile = (dos: boolean) => (
     <svg width={w} height={h + 8} viewBox={`0 0 ${w} ${h + 8}`} aria-hidden="true">
@@ -167,7 +170,7 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
       </clipPath>
       <path d={p.contour} fill={s.corps} />
       <g clipPath={`url(#${cle}-${dos ? 'd' : 'f'})`}>
-        {p.pieces.map((d) => (
+        {(dos && bas ? [] : p.pieces).map((d) => (
           <path key={d} d={d} fill={motif(t)} opacity={dos ? 0.55 : 1} />
         ))}
         {/* Les plis partent des pinces. */}
@@ -176,7 +179,7 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
         ))}
         <path d={`M${w * 0.5} ${H} L${w * 0.44} ${h} L${w * 0.53} ${h} Z`} fill="#fff" opacity=".12" />
       </g>
-      {p.fils.map((d) => (
+      {(dos && bas ? [] : p.fils).map((d) => (
         <path key={d} d={d} fill="none" stroke={s.fil} strokeWidth="1.2" strokeDasharray="4 3" opacity=".8" clipPath={`url(#${cle}-${dos ? 'd' : 'f'})`} />
       ))}
       <path d={p.contour} fill="none" stroke={s.fil} strokeWidth="1.5" strokeLinejoin="round" />
@@ -189,17 +192,16 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
           {toile(false)}
           <span className="linge-zone" style={boite(zx, zy, zw, zh)}>
             {children ?? (
-              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(dit, zw - 2, hTexte, mini, Math.min(Math.max(34, w * 0.14), w * 0.2)) }}>
+              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(dit, zw - 2, zh, mini, Math.min(Math.max(34, w * 0.14), w * 0.2)) }}>
                 {dit}
               </span>
             )}
-            {etiquetteNom && <span className="linge-nom">{nom}</span>}
           </span>
         </span>
         {envers && (
           <span className="linge-dos">
             {toile(true)}
-            <span className="linge-zone" data-cote={envers.cote || undefined} style={boite(zx, zy, zw, zh)}>
+            <span className="linge-zone" data-cote={envers.cote || undefined} style={boite(dx, dy, dw, dh)}>
               <span className="linge-nombre">
                 <Bac n={nombre!} taille={envers.chiffre} />
               </span>
@@ -215,6 +217,8 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
         <Pince x={w * p.pinces[0]} k={Math.max(1, w / 260)} />
         <Pince x={w * p.pinces[1]} k={Math.max(1, w / 260)} saute={tombe} />
       </svg>
+      {/* À qui il est : un bout de coton pincé sur le fil, au même endroit sur chaque vêtement et des deux côtés. */}
+      {nom && <span className="linge-nom">{nom}</span>}
     </span>
   );
 }
