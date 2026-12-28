@@ -51,7 +51,7 @@ export function tendre(n: number, W: number, H: number, forme: Forme): Tendu {
   const h = Math.floor(Math.min(h0, w * 1.18));
   const pas = Math.min(ch, h + (forme === 'table' ? 60 : 46));
   const haut = Math.max(0, (H - pas * rangs) * (forme === 'table' ? 0.34 : 0.42));
-  const creux = Math.max(3, Math.min(forme === 'table' ? 20 : 9, pas - h - 2));
+  const creux = Math.max(3, forme === 'table' ? Math.min(20, pas - h - 14) : Math.min(9, pas - h - 2));
   const cordes = Array.from({ length: rangs }, (_, r) => ({ y: haut + r * pas + 9, creux }));
   const places = Array.from({ length: n }, (_, i) => {
     const r = Math.floor(i / colonnes);

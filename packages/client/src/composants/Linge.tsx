@@ -116,15 +116,15 @@ export function Bac({ n, taille }: { n: number | string; taille: number }) {
  */
 function dos(texte: string, zw: number, zh: number, w: number, mini: number): { cote: boolean; chiffre: number; taille: number } {
   const maxTexte = Math.min(Math.max(28, w * 0.1), w * 0.16);
-  let mieux = { cote: false, chiffre: 22, taille: mini };
+  let mieux = { cote: false, chiffre: 18, taille: mini };
   let note = -1;
   for (const cote of [false, true]) {
     const maxi = cote ? Math.min(zh * 0.72, 48) : Math.min(zh * 0.46, zw * 0.42, Math.max(64, w * 0.24));
-    for (let c = Math.floor(maxi); c >= 22; c -= 2) {
+    for (let c = Math.floor(maxi); c >= 18; c -= 2) {
       const [pw, ph] = cote ? [zw - c * 1.8 - 8, zh] : [zw - 2, zh - c * 1.36];
       const taille = ajuster(texte, pw, ph, mini, maxTexte);
       const tient = lignes(texte, taille, pw) * taille * 1.06 <= ph;
-      const n = tient ? 1000 + Math.min(c, taille * 1.7) + (cote ? 0 : 1) : (cote ? 100 : 0) - c;
+      const n = tient ? 1000 + Math.min(c, taille * 1.7) + (cote ? 0 : 1) : (Number.isFinite(lignes(texte, taille, pw)) ? 500 : 0) + pw / 10 - c;
       if (n > note) [note, mieux] = [n, { cote, chiffre: c, taille }];
     }
   }
@@ -186,7 +186,7 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
     </svg>
   );
   return (
-    <span className="linge" data-coupe={c} data-retourne={retourne || undefined} data-tombe={tombe || undefined} style={{ width: w, height: h, color: s.encre, '--pivot': `${p.pinces[0] * 100}%` } as CSSProperties}>
+    <span className="linge" data-coupe={c} data-retourne={retourne || undefined} data-tombe={tombe || undefined} style={{ width: w, height: h, color: s.encre, '--pivot': `${p.pinces[0] * 100}%`, '--chute': bas ? '4deg' : '10deg' } as CSSProperties}>
       <span className="linge-tourne">
         <span className="linge-face">
           {toile(false)}

@@ -118,7 +118,12 @@ describe('un seul appareil', () => {
     fireEvent.click(linge(bon[2]!));
     expect(partie().manche.fil).toEqual(bon);
     const vies = partie().vies;
-    fireEvent.click(screen.getByRole('button', { name: /On est tous d’accord/ }));
+    // Le doigt vient de poser un linge : le bouton ne répond pas tout de suite.
+    const daccord = screen.getByRole('button', { name: /On est tous d’accord/ });
+    fireEvent.click(daccord);
+    expect(partie().phase).toBe('rangement');
+    await waitFor(() => expect(daccord).not.toHaveAttribute('data-frais'));
+    fireEvent.click(daccord);
     expect(partie().phase).toBe('bilan');
     expect(partie().vies).toBe(vies);
     await waitFor(() => expect(document.querySelectorAll('.linge[data-retourne]')).toHaveLength(3), { timeout: 15_000 });

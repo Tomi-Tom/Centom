@@ -112,6 +112,7 @@ function Signe({ etat }: { etat: Etat }) {
   );
 }
 
+const PEAUX = ['#f0c29b', '#a87048', '#d99a6c', '#80503a'] as const;
 const COIFFES = [
   'M21 58 a14 14 0 0 1 28 0 q-6 -7 -14 -7 t-14 7 z M35 45 a5.5 5.5 0 1 1 .1 0 z',
   'M20 72 V58 a15 15 0 0 1 30 0 V72 h-6 V58 h-18 V72 z',
@@ -141,8 +142,8 @@ const Piece = ({ id, t, leve, vide }: { id: number; t: number; leve: boolean; vi
         {leve && <path d="M20 88 Q8 78 11 64 M50 88 Q62 78 59 64" fill="none" stroke={s.corps} strokeWidth="6.5" strokeLinecap="round" />}
         <path d="M10 110 Q10 81 28 78 H42 Q60 81 60 110 Z" fill={s.corps} />
         <path d="M10 110 Q10 81 28 78 H42 Q60 81 60 110 Z" fill={motif(t)} stroke={s.fil} strokeWidth="1.6" />
-        <path d="M30 72 h10 v7 q-5 5 -10 0 z" fill="#8a5a3c" />
-        <circle cx="35" cy="61" r="12.5" fill="#a87048" />
+        <path d="M30 72 h10 v7 q-5 5 -10 0 z" fill={PEAUX[(id * 3) % 4]} />
+        <circle cx="35" cy="61" r="12.5" fill={PEAUX[(id * 3) % 4]} />
         <path d={COIFFES[(id * 3 + 1) % 4]} fill="#3b2a2a" />
         <path d="M30.5 61.5 v1.5 M39.5 61.5 v1.5" stroke="#2a1c1c" strokeWidth="2.4" strokeLinecap="round" />
         <path d="M31.5 67 q3.5 3 7 0" fill="none" stroke="#2a1c1c" strokeWidth="1.6" strokeLinecap="round" />
