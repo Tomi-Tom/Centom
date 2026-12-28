@@ -369,7 +369,7 @@ export function jouer(avant: Partie, id: number, action: Action): Partie {
       const v = aMoi(p, id, action.v);
       const texte = nettoyer(action.texte, EXEMPLE_MAX);
       if (texte === '') refuser('Donne un exemple.');
-      if (p.options.reponses === 'mots' ? !v.mots.includes(texte) : ditUnNombre(texte)) refuser(p.options.reponses === 'mots' ? 'Choisis un des mots proposés.' : 'Pas de chiffre ni de nombre : c’est la seule règle.');
+      if (p.options.reponses === 'mots' ? !v.mots.includes(texte) : ditUnNombre(texte)) refuser(p.options.reponses === 'mots' ? 'Choisis un des mots proposés.' : 'Pas de chiffre ni de nombre !');
       v.texte = texte;
       m.envies = m.envies.filter((x) => x !== id);
       etendre(p, v);

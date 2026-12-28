@@ -7,6 +7,8 @@ import { Bouton } from './Bouton.js';
 import { Boite } from './Choix.js';
 import { Feuillet } from './Feuillet.js';
 
+const combien = (n: number) => pluriel(n, 'thème').replace(' ', '\u00a0');
+
 type Reserve = typeof import('@centom/engine/mots');
 type Source = Reserve['FAMILLES_SOURCES'][number];
 
@@ -55,7 +57,7 @@ function Rayonnage({ m, options, surOptions }: { m: Reserve; options: Options; s
         <Boite />
         <span>
           {typo(s.nom)}
-          <small>{s.aide ? typo(`${s.aide} ${pluriel(s.themes.length, 'thème')}.`) : pluriel(s.themes.length, 'thème')}</small>
+          <small>{s.aide ? typo(`${s.aide} ${combien(s.themes.length)}.`) : combien(s.themes.length)}</small>
         </span>
       </label>
       <button type="button" className="lien voir" aria-expanded={ouvert === s.id} aria-label={typo(`Voir des exemples de ${s.nom}`)} onClick={() => setOuvert((o) => (o === s.id ? null : s.id))}>
@@ -65,7 +67,8 @@ function Rayonnage({ m, options, surOptions }: { m: Reserve; options: Options; s
         <ul className="extrait">
           {s.themes.slice(0, APERCU).map((t) => (
             <li key={t.id}>
-              <strong>{typo(t.titre)}</strong> {typo(`1 : ${t.bas}, 100 : ${t.haut}`)}
+              <strong>{typo(t.titre)}</strong>
+              {typo(`, de « ${t.bas} » à « ${t.haut} »`)}
             </li>
           ))}
           {s.themes.length > APERCU && <li>{`Et ${s.themes.length - APERCU} autres, à découvrir en jouant.`}</li>}

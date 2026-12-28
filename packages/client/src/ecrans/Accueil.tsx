@@ -113,7 +113,7 @@ function Demonstration() {
   const forme = useForme();
   // Debout et assez haut : deux fils de deux, comme dans la partie. Sinon un seul fil.
   const rangs = forme === 'poche' && H > W * 0.62 ? 2 : 1;
-  const l = rangs === 2 || forme === 'table' ? EXEMPLES : EXEMPLES.filter((e) => e.texte !== 'Sanglier');
+  const l = rangs === 2 || forme === 'table' ? EXEMPLES : EXEMPLES.filter((e) => e.texte !== 'Sanglier' && (W > 340 || e.texte !== 'Oie vexée'));
   const colonnes = l.length / rangs;
   const [tournes, setTournes] = useState<ReadonlySet<number>>(new Set());
   useEffect(() => {

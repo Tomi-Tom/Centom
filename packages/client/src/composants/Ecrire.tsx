@@ -60,7 +60,7 @@ export function Ecrire({
     e?.preventDefault();
     const propre = texte.trim();
     if (propre === '') return setFaute(avecMots ? 'Choisis un mot.' : 'Donne un exemple.');
-    if (!avecMots && ditUnNombre(propre)) return setFaute('Pas de chiffre ni de nombre : c’est la seule règle.');
+    if (!avecMots && ditUnNombre(propre)) return setFaute('Pas de chiffre ni de nombre !');
     sons.etendre();
     surEcrire(propre);
   };

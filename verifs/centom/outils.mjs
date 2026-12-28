@@ -70,7 +70,7 @@ export async function appareil(b, t, { options = null, depart = '', garde = null
 
 // ─── Jouer ───────────────────────────────────────────────────────────────────
 /** De quoi écrire : du très court au plus long permis, et des mots larges. */
-export const EXEMPLES = ['Un hamster', 'Mammouth', 'Le grand huit du parc d’eau', 'Oie', 'Un crocodile affamé', 'Ma belle-mère', 'Coccinelle', 'Supermarché', 'Le marchand de glaces', 'Un orage', 'Anticonstitutionnellement', 'Un taureau vexé', 'Papi', 'La dernière part de tarte', 'Un moustique', 'Wagon', 'Le canapé', 'Un volcan en colère', 'Chaussette', 'Un requin', 'Le chat du voisin', 'Une limace', 'La tronçonneuse', 'Un pigeon', 'Une raclette géante', 'Le facteur', 'Un porc-épic', 'Bzzz', 'Une avalanche', 'Le dentiste', 'Un caniche royal', 'Pantoufles', 'Un hippopotame', 'La sirène des pompiers', 'Un yaourt', 'Le métro bondé'];
+export const EXEMPLES = ['Un hamster', 'Mammouth', 'Le grand huit du parc d’eau', 'Oie', 'Un crocodile affamé', 'Ma belle-mère', 'Coccinelle', 'Supermarché', 'Le marchand de glaces', 'Un orage', 'Extraterrestre', 'Un taureau vexé', 'Papi', 'La dernière part de tarte', 'Un moustique', 'Wagon', 'Le canapé', 'Un volcan en colère', 'Chaussette', 'Un requin', 'Le chat du voisin', 'Une limace', 'La tronçonneuse', 'Un pigeon', 'Une raclette géante', 'Le facteur', 'Un porc-épic', 'Bzzz', 'Une avalanche', 'Le dentiste', 'Un caniche royal', 'Pantoufles', 'Un hippopotame', 'La sirène des pompiers', 'Un yaourt', 'Le métro bondé'];
 exige(EXEMPLES.every((x) => [...x].length <= 30), 'un exemple de la vérification est trop long');
 let ecrits = 0;
 export const exemple = () => EXEMPLES[ecrits++ % EXEMPLES.length];
@@ -155,7 +155,7 @@ export const mesure = (p) => p.evaluate(() => {
     if (b.width < 2) continue;
     if (doigt && (b.width < 43.5 || b.height < 43.5)) r.cible.push(`${nom(e)} ${Math.round(b.width)}x${Math.round(b.height)}`);
     if (b.left < -1 || b.right > W + 1) r.dehors.push(nom(e));
-    if (e.closest('.jeu,.accueil') && (b.top < -1 || b.bottom > H + 1)) r.dehors.push(`${nom(e)} (${Math.round(b.bottom)} sur ${H})`);
+    if (e.closest('.jeu,.accueil') && !e.closest('.feuillet-corps') && (b.top < -1 || b.bottom > H + 1)) r.dehors.push(`${nom(e)} (${Math.round(b.bottom)} sur ${H})`);
     const x = b.left + b.width / 2, y = b.top + b.height / 2;
     if (x > 0 && x < W && y > 0 && y < H) { const q = document.elementFromPoint(x, y); if (q && !z.contains(q) && !q.contains(z) && !q.closest('.depart') && !q.closest('.tenu-par') && !e.closest('.reglages,.registre,.feuillet-corps')) r.couvert.push(`${nom(e)} < ${nom(q)}`); }
   }

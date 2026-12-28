@@ -36,7 +36,7 @@ export function tendre(n: number, W: number, H: number, forme: Forme): Tendu {
     let note = Math.min(cw, ch * (forme === 'poche' ? 1.45 : 1.15));
     if (cw < mini) note *= 0.4 * (cw / mini);
     // À peine plus grand sur un fil de plus : on préfère moins de fils.
-    if (forme === 'table') note *= 1 - 0.12 * (r - 1);
+    if (forme === 'table') note *= 1 - 0.25 * (r - 1);
     // Le grand fil d'une façade à l'autre vaut mieux que du linge un peu plus grand.
     if (forme === 'table' && r === 1 && cw >= mini) note = 1e6;
     if (note > mieux) [mieux, rangs] = [note, r];

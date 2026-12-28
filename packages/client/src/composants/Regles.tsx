@@ -10,10 +10,10 @@ export function Regles({ surFermer }: { surFermer: () => void }) {
         </p>
         <ol>
           <li>
-            <strong>Un thème, deux bouts.</strong> Par exemple les animaux : à 1 le plus inoffensif, à 100 le plus dangereux.
+            <strong>Un thème, deux bouts.</strong> Par exemple les animaux : à 1 le plus inoffensif, à 100 le plus dangereux.
           </li>
           <li>
-            <strong>Chacun donne un exemple.</strong> Tu as 8 ? Un hamster. Tu as 95 ? Un crocodile. Et 52 ? À toi de voir, sans dire de chiffre.
+            <strong>Chacun donne un exemple.</strong> Tu as 8 ? Un hamster. Tu as 95 ? Un crocodile. Et 52 ? À toi de voir, sans dire de chiffre.
           </li>
           <li>
             <strong>On range le linge.</strong> Du plus petit au plus grand, en discutant, jusqu’à ce que tout le monde soit d’accord.
@@ -23,14 +23,14 @@ export function Regles({ surFermer }: { surFermer: () => void }) {
           </li>
         </ol>
         <h3>Gagner</h3>
-        <p>Arrivez au bout de la dernière manche avec au moins une pince. Les manches se corsent : un nombre de plus chacun, puis des nombres serrés.</p>
+        <p>Arrivez au bout de la dernière manche avec au moins une pince. Les manches se corsent : un nombre de plus chacun, puis des nombres serrés.</p>
         <h3>À savoir</h3>
         <ul>
           <li>Un seul vêtement très mal placé ne coûte qu’une pince, pas une par voisin.</li>
           <li>Un fil parfait rend une pince perdue.</li>
-          <li>Le thème n’inspire personne ? On en change, avec les mêmes nombres.</li>
-          <li>Tu sèches ? Demande une idée, ou jouez avec les mots proposés.</li>
-          <li>Pour déplacer un vêtement : glisse-le, ou touche-le puis touche sa place, ou prends les flèches.</li>
+          <li>Le thème n’inspire personne ? On en change, avec les mêmes nombres.</li>
+          <li>Tu sèches ? Demande une idée, ou jouez avec les mots proposés.</li>
+          <li>Pour déplacer un vêtement : glisse-le, ou touche-le puis touche sa place, ou prends les flèches.</li>
         </ul>
       </div>
     </Feuillet>

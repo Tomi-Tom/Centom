@@ -2,7 +2,7 @@
  * Un vêtement sur le fil : devant, l'exemple ; au dos, l'étiquette de lavage avec le nombre.
  * Il est dessiné à ses vraies dimensions, pour que coutures et motifs ne s'étirent jamais.
  */
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useId, useMemo, type CSSProperties, type ReactNode } from 'react';
 
 import { ajuster, lignes } from '../lib/tendre.js';
 import { motif, tissu } from '../lib/tissus.js';
@@ -88,8 +88,8 @@ function patron(c: Coupe, w: number, h: number): Patron {
   }
 }
 
-export const Pince = ({ x, saute = false }: { x: number; saute?: boolean }) => (
-  <g className={saute ? 'pince saute' : 'pince'} transform={`translate(${x} 0)`}>
+export const Pince = ({ x, k = 1, saute = false }: { x: number; k?: number; saute?: boolean }) => (
+  <g className={saute ? 'pince saute' : 'pince'} transform={`translate(${x} ${10 - 10 * k}) scale(${k})`}>
     <g className="pince-corps">
       <path d="M-4.2 0 H-0.5 L-0.8 23 L-3.2 23 Z" fill="#e9b872" stroke="#8a5a22" strokeWidth=".9" />
       <path d="M4.2 0 H0.5 L0.8 23 L3.2 23 Z" fill="#d69a4e" stroke="#8a5a22" strokeWidth=".9" />
@@ -111,21 +111,24 @@ export function Bac({ n, taille }: { n: number | string; taille: number }) {
 }
 
 /**
- * Au dos, le nombre puis l'exemple : côte à côte sur un linge large, l'un sous l'autre sinon.
- * Le nombre rétrécit tant que l'exemple ne tient pas ; on garde la mise en page où il reste le plus grand.
+ * Au dos, le nombre et l'exemple : côte à côte ou l'un sous l'autre, dans les tailles qui les
+ * laissent grands tous les deux.
  */
-function dos(texte: string, zw: number, zh: number, w: number, mini: number): { cote: boolean; chiffre: number; place: [number, number] } {
-  const maxi = Math.max(64, w * 0.24);
-  const essai = (cote: boolean) => {
-    const place = (c: number): [number, number] => (cote ? [zw - c * 1.8 - 8, zh] : [zw - 2, zh - c * 1.36]);
-    let c = Math.floor(cote ? Math.min(zh * 0.72, 44) : Math.min(zh * 0.44, zw * 0.42, maxi));
-    const tient = () => lignes(texte, mini, place(c)[0]) * mini * 1.06 <= place(c)[1];
-    while (c > 22 && !tient()) c -= 1;
-    return { cote, chiffre: c, place: place(c), tient: tient() };
-  };
-  const [a, b] = [essai(true), essai(false)];
-  if (a.tient !== b.tient) return a.tient ? a : b;
-  return a.chiffre > b.chiffre * 1.15 ? a : b;
+function dos(texte: string, zw: number, zh: number, w: number, mini: number): { cote: boolean; chiffre: number; taille: number } {
+  const maxTexte = Math.min(Math.max(28, w * 0.1), w * 0.16);
+  let mieux = { cote: false, chiffre: 22, taille: mini };
+  let note = -1;
+  for (const cote of [false, true]) {
+    const maxi = cote ? Math.min(zh * 0.72, 48) : Math.min(zh * 0.46, zw * 0.42, Math.max(64, w * 0.24));
+    for (let c = Math.floor(maxi); c >= 22; c -= 2) {
+      const [pw, ph] = cote ? [zw - c * 1.8 - 8, zh] : [zw - 2, zh - c * 1.36];
+      const taille = ajuster(texte, pw, ph, mini, maxTexte);
+      const tient = lignes(texte, taille, pw) * taille * 1.06 <= ph;
+      const n = Math.min(c, taille * 1.7) + (tient ? 1000 : 0) + (cote ? 0 : 1);
+      if (n > note) [note, mieux] = [n, { cote, chiffre: c, taille }];
+    }
+  }
+  return mieux;
 }
 
 export interface LingeProps {
@@ -154,7 +157,8 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
   const etiquetteNom = nom && zh > 74 && zw > 80;
   const hTexte = etiquetteNom ? zh - 22 : zh;
   const dit = texte || 'rien d’écrit';
-  const { cote, chiffre, place } = dos(dit, zw, zh, w, mini);
+  const visible = nombre !== null;
+  const envers = useMemo(() => (visible ? dos(dit, zw, zh, w, mini) : null), [visible, dit, zw, zh, w, mini]);
   const boite = (x: number, y: number, bw: number, bh: number): CSSProperties => ({ left: x, top: y, width: bw, height: bh });
   const toile = (dos: boolean) => (
     <svg width={w} height={h + 8} viewBox={`0 0 ${w} ${h + 8}`} aria-hidden="true">
@@ -192,14 +196,14 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
             {etiquetteNom && <span className="linge-nom">{nom}</span>}
           </span>
         </span>
-        {nombre !== null && (
+        {envers && (
           <span className="linge-dos">
             {toile(true)}
-            <span className="linge-zone" data-cote={cote || undefined} style={boite(zx, zy, zw, zh)}>
+            <span className="linge-zone" data-cote={envers.cote || undefined} style={boite(zx, zy, zw, zh)}>
               <span className="linge-nombre">
-                <Bac n={nombre} taille={chiffre} />
+                <Bac n={nombre!} taille={envers.chiffre} />
               </span>
-              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: ajuster(dit, place[0], place[1], mini, Math.min(Math.max(26, w * 0.1), w * 0.15)) }}>
+              <span className={texte ? 'linge-texte' : 'linge-texte vide'} style={{ fontSize: envers.taille }}>
                 {dit}
               </span>
             </span>
@@ -207,8 +211,9 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
         )}
       </span>
       <svg className="pinces" width={w} height="26" viewBox={`0 0 ${w} 26`} aria-hidden="true">
-        <Pince x={w * p.pinces[0]} />
-        <Pince x={w * p.pinces[1]} saute={tombe} />
+        {/* Sur un grand linge, de grandes pinces ; elles mordent toujours au même endroit du fil. */}
+        <Pince x={w * p.pinces[0]} k={Math.max(1, w / 260)} />
+        <Pince x={w * p.pinces[1]} k={Math.max(1, w / 260)} saute={tombe} />
       </svg>
     </span>
   );

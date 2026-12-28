@@ -50,9 +50,10 @@ export function Fil(p: FilProps) {
 
   const boutons = useRef(new Map<number, HTMLButtonElement>());
   const [glisse, setGlisse] = useState<number | null>(null);
-  const geste = useRef<{ v: number; id: number; x0: number; y0: number; dx: number; dy: number; leve: number; parti: boolean } | null>(null);
-  /** Un glissé se finit par un « click » : on ne le prend pas pour un appui. */
+  const geste = useRef<{ v: number; id: number; x0: number; y0: number; dx: number; dy: number; leve: number; parti: boolean; libre: boolean } | null>(null);
+  /** Le « click » qui suit un glissé ou un appui déjà compté ne compte pas une seconde fois. */
   const muet = useRef(0);
+  const appuiRef = useRef<(v: number) => void>(() => undefined);
   const [annonce, setAnnonce] = useState('');
 
   const ordreRef = useRef(ordre);
@@ -110,7 +111,7 @@ export function Fil(p: FilProps) {
       if (!g || e.pointerId !== g.id) return;
       if (!g.parti) {
         if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) < SEUIL) return;
-        if (!surPrendre(g.v, true)) {
+        if (!g.libre || !surPrendre(g.v, true)) {
           geste.current = null;
           return;
         }
@@ -122,7 +123,12 @@ export function Fil(p: FilProps) {
       suivre(g.v, e.clientX, e.clientY);
     };
     const haut = (e: PointerEvent) => {
-      if (geste.current?.id === e.pointerId) finir(true);
+      const g = geste.current;
+      if (g?.id !== e.pointerId) return;
+      if (g.parti || e.type === 'pointercancel') return finir(true);
+      geste.current = null;
+      muet.current = Date.now();
+      appuiRef.current(g.v);
     };
     window.addEventListener('pointermove', bouge);
     window.addEventListener('pointerup', haut);
@@ -139,16 +145,15 @@ export function Fil(p: FilProps) {
   }, [main, glisse, finir]);
 
   const bas = (e: PointeurReact, v: number) => {
-    if (e.button !== 0 || e.isPrimary === false || geste.current || !mobile(v) || tenuPar(v)) return;
+    if (e.button !== 0 || e.isPrimary === false || geste.current) return;
     const r = e.currentTarget.getBoundingClientRect();
     // Au doigt, le linge monte au-dessus de la main : on voit ce qu'on tient.
     const leve = e.pointerType === 'mouse' ? 0 : Math.min(r.height * 0.5, 64);
-    geste.current = { v, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, leve, parti: false };
+    geste.current = { v, id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, leve, parti: false, libre: mobile(v) && !tenuPar(v) };
   };
   const tenuPar = (v: number): Tenue | undefined => p.tenues?.find((t) => t.v === v);
 
   const appui = (v: number) => {
-    if (Date.now() - muet.current < 150) return;
     if (main !== null && main !== v) {
       // Toucher une place : le vêtement choisi y va, et on le lâche.
       mettreA(main, ordre.indexOf(v));
@@ -164,6 +169,8 @@ export function Fil(p: FilProps) {
       vibrer(12);
     }
   };
+
+  appuiRef.current = appui;
 
   const touche = (e: KeyboardEvent, v: number) => {
     const pas = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -colonnes, ArrowDown: colonnes }[e.key];
@@ -199,7 +206,7 @@ export function Fil(p: FilProps) {
   // L'ordre du document reste celui des numéros : rien ne saute quand on range.
   const stables = [...linge].filter((l) => ordre.includes(l.id)).sort((a, b) => a.id - b.id);
   return (
-    <div className="fil" ref={boite} data-main={main !== null || undefined} data-glisse={glisse !== null || undefined} data-vent={p.vent || undefined} data-rangs={cordes.length} role="group" aria-label={p.legende} onClick={(e) => e.target === e.currentTarget && main !== null && Date.now() - muet.current > 150 && surLacher()}>
+    <div className="fil" ref={boite} data-main={main !== null || undefined} data-glisse={glisse !== null || undefined} data-vent={p.vent || undefined} data-rangs={cordes.length} role="group" aria-label={p.legende} onClick={(e) => e.target === e.currentTarget && main !== null && Date.now() - muet.current > 500 && surLacher()}>
       {W > 0 && <Cordes W={W} H={H} cordes={cordes} />}
       {W > 0 &&
         stables.map((l) => {
@@ -229,7 +236,7 @@ export function Fil(p: FilProps) {
               aria-label={typo(`${l.texte || 'Rien d’écrit'}, de ${nom}, place ${i + 1} sur ${ordre.length}${retourne && l.nombre !== null ? `, ${l.nombre}` : ''}${autre ? `, tenu par ${p.nomDe(autre.de)}` : ''}`)}
               style={{ width: pl.w, height: pl.h, '--x': `${pl.x}px`, '--y': `${pl.y}px`, '--i': i } as CSSProperties}
               onPointerDown={(e) => bas(e, l.id)}
-              onClick={() => appui(l.id)}
+              onClick={() => Date.now() - muet.current > 500 && appui(l.id)}
               onKeyDown={(e) => touche(e, l.id)}
               onContextMenu={(e) => e.preventDefault()}
               onDragStart={(e) => e.preventDefault()}
