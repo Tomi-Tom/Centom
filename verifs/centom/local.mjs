@@ -31,7 +31,7 @@ const lus = new Map();
 const facons = clavier ? ['clavier'] : ['glisse', 'touche', 'boutons', 'glisse'];
 let geste = 0, change = false, recharge = false, manches = 0, ecrit = 0, revu = false;
 const faits = fautes.map(() => 0);
-let enAttente = null, voix = 0;
+let enAttente = null, cibleAttente = null;
 const voulus = new Map();
 const bouger = async (v, k) => { const f = facons[geste++ % facons.length]; await mettre(p, v, k, f, geste <= 4 ? { milieu: () => vue(`en-main-${f}`, { attente: 80 }) } : undefined); };
 
@@ -102,17 +102,19 @@ for (let tour = 0; tour < 400; tour++) {
     const m = e.manche;
     const attente = e.tour[0];
     const l = await surLeFil(p);
-    // La place où ce mot devrait aller, d'après ce que chacun a lu.
-    const bon = l.filter((x) => x.v !== attente && lus.has(`${m}|${x.v}`)).sort((x, y) => lus.get(`${m}|${x.v}`) - lus.get(`${m}|${y.v}`)).map((x) => x.v);
-    let k = bon.findIndex((v) => lus.get(`${m}|${v}`) > lus.get(`${m}|${attente}`));
-    if (k < 0) k = bon.length;
-    // La majorité décide : pour une faute voulue, assez de voix décalées pour l'emporter.
-    if (attente !== enAttente) { enAttente = attente; voix = 0; }
-    const decale = faits[m - 1] < (fautes[m - 1] ?? 0) && k < bon.length && voix < Math.ceil((n - 1) / 2);
-    if (decale && voix === 0) faits[m - 1]++;
-    // La place attendue pour ce linge : celle que la majorité va choisir.
-    voulus.set(`${m}|${attente}`, decale ? (k + 1 < bon.length ? bon[k + 1] : null) : k < bon.length ? bon[k] : null);
-    voix++;
+    if (attente !== enAttente) {
+      // La place où ce mot devrait aller, d'après ce que chacun a lu.
+      const bon = l.filter((x) => x.v !== attente && lus.has(`${m}|${x.v}`)).sort((x, y) => lus.get(`${m}|${x.v}`) - lus.get(`${m}|${y.v}`)).map((x) => x.v);
+      let k = bon.findIndex((v) => lus.get(`${m}|${v}`) > lus.get(`${m}|${attente}`));
+      if (k < 0) k = bon.length;
+      // La faute voulue : on décale la place votée d'un cran, pour toute la table.
+      const decale = faits[m - 1] < (fautes[m - 1] ?? 0) && k < bon.length;
+      if (decale) faits[m - 1]++;
+      enAttente = attente;
+      cibleAttente = decale ? (k + 1 < bon.length ? bon[k + 1] : null) : k < bon.length ? bon[k] : null;
+    }
+    const cible = cibleAttente;
+    voulus.set(`${m}|${attente}`, cible);
     await pose(p);
     await vue(`voter-${l.length}`);
     if (m === 1 && !clavier && !revu) {
@@ -123,8 +125,11 @@ for (let tour = 0; tour < 400; tour++) {
       ko(vus.every((x) => e.linge.some((y) => y.nombre === x)), `on revoit son nombre (${vus.join(', ')})`);
       await p.keyboard.press('Escape');
     }
-    if (l.find((x) => x.v === attente).place - 1 === k) await p.tape(p.but('Le laisser au bout'));
-    else await bouger(attente, k);
+    // Viser l'élément voulu à sa place réelle dans le fil, qui n'est pas forcément trié.
+    const rang = cible === null ? l.length - 1 : l.findIndex((x) => x.v === cible);
+    if (process.env.DBG) console.log('DBG vote', m, 'attente', attente, 'cible', cible, 'rang', rang, 'fil', l.map((x) => x.v).join(','));
+    if (l.find((x) => x.v === attente).place - 1 === rang) await p.tape(p.but('Le laisser au bout'));
+    else await bouger(attente, rang);
     await pose(p);
     continue;
   }
@@ -145,7 +150,7 @@ for (let tour = 0; tour < 400; tour++) {
       voulu = l0;
     }
     ko(JSON.stringify(l.map((x) => x.v)) === JSON.stringify(voulu), `manche ${m} : le fil est celui qu'on a voté (attendu ${voulu.join(' ')}, réel ${l.map((x) => x.v).join(' ')})`);
-    if (process.env.DBG) console.log('DBG ids', JSON.stringify(e.linge.map((y) => y.id)), 'fauteSur', fauteSur, 'fil', JSON.stringify(e.tour), 'nombres', JSON.stringify(e.linge.map((y) => y.nombre)));
+    if (process.env.DBG) console.log('DBG ids', JSON.stringify(e.linge.map((y) => y.id)), 'nombres', JSON.stringify(e.linge.map((y) => y.nombre)));
     // Combien de fautes : tout ce qui n'est pas dans la plus longue suite bien rangée.
     const suite = voulu.map((v) => lus.get(`${m}|${v}`));
     const lg = suite.map(() => 1); for (let i = 0; i < suite.length; i++) for (let k = 0; k < i; k++) if (suite[k] < suite[i]) lg[i] = Math.max(lg[i], lg[k] + 1);
