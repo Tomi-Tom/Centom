@@ -14,11 +14,12 @@
   "dependencies": {
     "@centom/engine": "*",
     "@centom/server": "*",
+    "@fontsource-variable/sofia-sans": "^6.0.0",
+    "@fontsource-variable/sofia-sans-condensed": "^6.0.0",
+    "@fontsource/bagel-fat-one": "^6.0.0",
     "@tombp/arcade": "file:../../vendor/tombp-arcade-0.2.7.tgz",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "@fontsource-variable/shantell-sans": "^6.0.1",
-    "@fontsource-variable/bricolage-grotesque": "^6.0.1"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.6.3",

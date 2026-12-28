@@ -1,77 +1,81 @@
 import { describe, expect, it } from 'vitest';
 
-import { IDS_THEMES, RAYONS, THEMES_DEPART, cleMot, compterMots, motsDuTheme, themesChoisis, tirerMot } from './mots.js';
-import { memeMot } from './texte.js';
-import { LONGUEUR_ENCRE, POINTS_MAX, Plume, longueur, relireTrait } from './trait.js';
+import { ETAGERES, FAMILLES_SOURCES, IDS_SOURCES, SOURCES_DEPART, compterMots, compterThemes, estRayon, motsDuRayon, sujetsChoisis, tirerSujet } from './mots.js';
+import { EXEMPLE_MAX, LINGE_MAX, MOTS_PAR_PAGE, OPTIONS_DEPART, ditUnNombre, relireOptions } from './index.js';
 
-describe('la réserve de mots', () => {
-  it('ne garde que des mots qui se dessinent, avec des thèmes du quotidien cochés au départ', () => {
-    expect(IDS_THEMES.length).toBeGreaterThan(60);
-    const tous = new Set(IDS_THEMES.flatMap((t) => motsDuTheme(t).map((m) => m.mot)));
-    expect(tous.size).toBeGreaterThan(2_500);
-    expect(compterMots(IDS_THEMES, [1, 2, 3])).toBe(tous.size);
-    expect(themesChoisis([])).toEqual(THEMES_DEPART);
-    // Une longue soirée avec le réglage de départ : les mots faciles du quotidien.
-    expect(compterMots([], [1])).toBeGreaterThan(550);
-    for (const t of IDS_THEMES) expect(motsDuTheme(t).length, t).toBeGreaterThanOrEqual(15);
-    for (const r of RAYONS) for (const t of r.themes) expect(t.compte.reduce((a, b) => a + b)).toBe(motsDuTheme(t.id).length);
+const ECRITS = FAMILLES_SOURCES.flatMap((f) => f.themes);
+
+describe('les thèmes', () => {
+  it('au moins 300 thèmes écrits, tous différents, avec leurs deux bouts', () => {
+    expect(ECRITS.length).toBeGreaterThanOrEqual(300);
+    expect(new Set(ECRITS.map((t) => `${t.titre}|${t.bas}|${t.haut}`)).size).toBe(ECRITS.length);
+    expect(new Set(ECRITS.map((t) => t.id)).size).toBe(ECRITS.length);
+    for (const t of ECRITS) {
+      expect(t.titre && t.bas && t.haut && t.bas !== t.haut, t.id).toBeTruthy();
+      expect([...t.titre].length, t.titre).toBeLessThanOrEqual(46);
+      expect([...t.bas].length, t.bas).toBeLessThanOrEqual(36);
+      expect([...t.haut].length, t.haut).toBeLessThanOrEqual(36);
+      expect(/\d/.test(t.titre + t.bas + t.haut), t.titre).toBe(false);
+    }
   });
-
-  it('ne montre jamais de parenthèse, et range honnêtement', () => {
-    const niveau = new Map(IDS_THEMES.flatMap((t) => motsDuTheme(t).map((m) => [m.mot, m.niveau] as const)));
-    for (const m of niveau.keys()) expect(m).not.toMatch(/[()|]/);
-    for (const m of ['Chat', 'Parapluie', 'Vélo', 'Échelle', 'Fromage']) expect(niveau.get(m), m).toBe(1);
-    for (const m of ['Kiosque', 'Raclette']) expect(niveau.get(m), m).toBe(2);
-    for (const m of ['Jean', 'Dalton', 'Gare routière', 'Coca-Cola', 'Liberté', 'France']) expect(niveau.has(m), m).toBe(false);
+  it('le piquant n’est pas coché au départ, et chaque famille tient une soirée', () => {
+    expect(SOURCES_DEPART).not.toContain('f:piquant');
+    for (const f of FAMILLES_SOURCES) expect(f.themes.length, f.nom).toBeGreaterThanOrEqual(19);
+    expect(compterThemes([])).toBeGreaterThan(280);
   });
+  it('chaque rayon cité existe et a des mots', () => {
+    for (const t of ECRITS) for (const r of t.rayons) expect(estRayon(r) && motsDuRayon(r).length > 10, `${t.titre} : ${r}`).toBe(true);
+    expect(ECRITS.filter((t) => t.rayons.length > 0).length).toBeGreaterThan(200);
+  });
+  it('chaque univers de la réserve donne des thèmes', () => {
+    const l = ETAGERES.flatMap((e) => e.sources);
+    expect(l.length).toBeGreaterThan(500);
+    for (const s of l) expect(s.themes.length).toBeGreaterThanOrEqual(3);
+  });
+});
 
-  it('un mot sorti ne revient pas tant qu’il en reste', () => {
-    const theme = IDS_THEMES.find((t) => motsDuTheme(t).filter((m) => m.niveau === 1).length > 8)!;
-    const choix = { themes: [theme], niveaux: [1 as const] };
-    const n = compterMots(choix.themes, choix.niveaux);
+describe('les mots', () => {
+  it('toute la réserve, sans chiffre, et assez courte pour un vêtement', () => {
+    expect(compterMots()).toBeGreaterThan(30_000);
+    for (const id of IDS_SOURCES) if (id.startsWith('u:')) for (const m of motsDuRayon(id.slice(2))) expect([...m].length <= EXEMPLE_MAX && !/\d/.test(m), m).toBe(true);
+  });
+  it('un nombre se reconnaît, en chiffres ou en lettres', () => {
+    for (const t of ['42', 'environ 7', 'quarante-deux', 'Neuf sur dix', 'cent', '½ pomme']) expect(ditUnNombre(t), t).toBe(true);
+    for (const t of ['Un mille-feuille', 'Un', 'Cent ans de sommeil', 'Sept nains', 'Une souris']) expect(ditUnNombre(t), t).toBe(false);
+  });
+});
+
+describe('le tirage', () => {
+  it('aucun thème ne revient tant qu’il en reste, dans les sujets cochés seulement', () => {
+    const o = { ...OPTIONS_DEPART, sujets: ['f:petits', 'u:volcans-geologie'] };
     const sortis: string[] = [];
-    for (let i = 0; i < n; i++) sortis.push(tirerMot(choix, sortis, i * 977).mot);
-    expect(new Set(sortis.map(cleMot)).size).toBe(new Set(sortis).size);
-    // Tout est sorti : on reprend plutôt que de bloquer la soirée.
-    expect(tirerMot(choix, sortis, 3).mot).toBeTruthy();
+    const total = compterThemes(o.sujets);
+    for (let i = 0; i < total; i++) {
+      const { theme } = tirerSujet(o, sortis, i * 977 + 3);
+      expect(sortis).not.toContain(theme.id);
+      expect(/^(petits|u:volcans-geologie)\./.test(theme.id)).toBe(true);
+      sortis.push(theme.id);
+    }
+    // Tout est sorti : on reprend au début.
+    expect(sortis).toContain(tirerSujet(o, sortis, 5).theme.id);
   });
-
-  it('respecte la difficulté et les thèmes demandés', () => {
+  it('avec les mots de la réserve, chaque thème a les siens, sans doublon entre les mains', () => {
     for (let g = 0; g < 200; g++) {
-      const t = tirerMot({ themes: [], niveaux: [1] }, [], g);
-      expect(THEMES_DEPART.some((id) => motsDuTheme(id).some((m) => m.mot === t.mot && m.niveau === 1))).toBe(true);
-      expect(t.theme).not.toBe('');
+      const { theme, mains } = tirerSujet({ ...OPTIONS_DEPART, reponses: 'mots' }, [], g * 7919);
+      expect(theme.hasard).toBeUndefined();
+      expect(mains).toHaveLength(LINGE_MAX);
+      const tous = mains.flat();
+      expect(new Set(tous).size).toBe(tous.length);
+      for (const m of mains) expect(m.length).toBeGreaterThanOrEqual(MOTS_PAR_PAGE - 1);
     }
   });
-});
-
-describe('deviner le mot', () => {
-  it('accepte articles, accents, pluriels et fautes de frappe', () => {
-    for (const [p, m] of [['un éléphant', 'Éléphant'], ['elephants', 'Éléphant'], ['éléfant', 'Éléphant'], ['tour eiffel', 'La Tour Eiffel'], ['pomme de tere', 'Pomme de terre'], ['CHAT', 'Chat'], ['une carote', 'Carotte'], ['parachutte', 'Parachute'], ['arc en ciel', 'Arc-en-ciel'], ['chevaux', 'Chevaux'], ['parpaluie', 'Parapluie']] as const) expect(memeMot(p, m), `${p} / ${m}`).toBe(true);
+  it('un mot déjà joué ne revient pas', () => {
+    const o = { ...OPTIONS_DEPART, reponses: 'mots' as const, sujets: ['u:felins'] };
+    const joue = tirerSujet(o, [], 1).mains[0]![0]!;
+    for (let g = 0; g < 50; g++) expect(tirerSujet(o, [joue], g).mains.flat()).not.toContain(joue);
   });
-  it('refuse un autre mot, même proche', () => {
-    for (const [p, m] of [['chien', 'Chat'], ['chas', 'Char'], ['pot', 'Peau'], ['moule', 'Poule'], ['poire', 'Foire'], ['', 'Chat'], ['rat', 'Chat'], ['pomme', 'Pomme de terre'], ['le', 'Lit']] as const) expect(memeMot(p, m), `${p} / ${m}`).toBe(false);
-  });
-});
-
-describe('une ligne', () => {
-  it('s’arrête au bout de l’encre, pareil sur l’appareil et au salon', () => {
-    for (const encre of ['moyenne', 'courte'] as const) {
-      const p = new Plume(LONGUEUR_ENCRE[encre]);
-      for (let i = 0; i < 4000 && !p.fini; i++) p.aller(0.5 + 0.4 * Math.cos(i / 30), 0.5 + 0.4 * Math.sin(i / 30));
-      expect(p.fini).toBe(true);
-      expect(longueur(p.points)).toBeLessThanOrEqual(LONGUEUR_ENCRE[encre] + 0.03);
-      expect(longueur(p.points)).toBeGreaterThan(LONGUEUR_ENCRE[encre] * 0.95);
-      const relu = relireTrait(p.points, encre)!;
-      expect(relu).toHaveLength(p.points.length);
-      relu.forEach((v, i) => expect(Math.abs(v - p.points[i]!)).toBeLessThan(0.001));
-    }
-  });
-  it('un trait énorme est refusé, un trait trop dense est coupé', () => {
-    expect(relireTrait(Array.from({ length: POINTS_MAX * 2 + 2 }, () => 0.5), 'libre')).toBeNull();
-    const p = new Plume(LONGUEUR_ENCRE.libre);
-    for (let i = 0; i < 20_000; i++) p.aller(0.5 + 0.4 * Math.sin(i / 60), (i % 400) / 400);
-    expect(p.fini).toBe(true);
-    expect(p.points.length).toBeLessThanOrEqual(POINTS_MAX * 2);
+  it('des réglages inconnus reviennent au départ', () => {
+    expect(relireOptions({ manches: 99, vies: -1, sujets: ['f:betes', 'f:rien', 4], temps: 'jamais' }, (id) => IDS_SOURCES.includes(id))).toEqual({ ...OPTIONS_DEPART, sujets: ['f:betes'] });
+    expect(sujetsChoisis(['f:rien'])).toEqual(SOURCES_DEPART);
   });
 });

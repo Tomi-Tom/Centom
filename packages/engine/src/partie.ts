@@ -2,133 +2,128 @@
  * Les règles de Centom, sans réseau ni horloge : `jouer(partie, joueur, action)` rend une
  * nouvelle partie, ou lève une `ErreurCentom` avec un message prêt à afficher.
  *
- * Le déroulé : `distribution` (chacun lit son addition), `dessin` (une ligne chacun son tour),
- * `vote`, parfois `chance` (le traître démasqué tente le mot), `bilan`, et `fin`.
+ * Le déroulé d'une manche : `ecriture` (chacun donne un exemple à la hauteur de son nombre),
+ * parfois `pose` (chacun étend le sien, l'un après l'autre), `rangement` (tout le monde
+ * déplace et dit « d'accord »), `bilan` (on retourne les étiquettes), et `fin`.
  *
  * Tout ce qui part vers un joueur passe par `vuePour` : c'est le seul filtre des secrets.
  */
 import { Hasard } from './rng.js';
-import { NOM_MAX, TENTATIVE_MAX, cleNom, memeMot, nettoyer } from './texte.js';
-import { relireTrait, type Encre } from './trait.js';
+import { EXEMPLE_MAX, NOM_MAX, cleNom, ditUnNombre, nettoyer } from './texte.js';
 
 // Partout où le moteur tourne (navigateur, Node, Cloudflare), sans demander les types du DOM.
 declare function structuredClone<T>(valeur: T): T;
 
-export const JOUEURS_MIN = 3;
-export const JOUEURS_MAX = 12;
+export const JOUEURS_MIN = 2;
+export const JOUEURS_MAX = 10;
+/** Au-delà, un fil ne se lit plus sur un petit téléphone. */
+export const LINGE_MAX = 12;
+export const PAR_PERSONNE_MAX = 5;
+/** Mots proposés d'un coup à chaque vêtement. */
+export const MOTS_PAR_PAGE = 5;
 
-export type Niveau = 1 | 2 | 3;
-export type Phase = 'distribution' | 'dessin' | 'vote' | 'chance' | 'bilan' | 'fin';
+export type Phase = 'ecriture' | 'pose' | 'rangement' | 'bilan' | 'fin';
 
 export interface Options {
-  /** Lignes de chacun avant le vote, de 1 à 5. */
-  lignes: number;
-  imposteurs: number | 'surprise';
-  /** Secondes par ligne ; 0 : sans limite. */
-  temps: 0 | 15 | 30 | 60;
-  encre: Encre;
-  /** Le traître connaît le thème du mot. */
-  theme: boolean;
-  /** Le traître peut tracer la toute première ligne. */
-  imposteurCommence: boolean;
-  /** À plusieurs, les traîtres se connaissent. */
-  complices: boolean;
-  /** Démasqué, le traître tente de deviner le mot. */
-  derniereChance: boolean;
-  vote: 'secret' | 'ouvert';
-  /** Si un traître court toujours après le vote. */
-  apresVote: 'fin' | 'tour';
-  egalite: 'revote' | 'personne';
-  ordre: 'fixe' | 'tire';
-  niveaux: Niveau[];
-  /** Thèmes cochés ; vide : ceux du quotidien. */
-  themes: string[];
-  /** Nombre de manches ; 0 : tant qu'on veut. */
   manches: number;
+  /** Pinces au départ ; 0 : selon le nombre de personnes et de manches. */
+  vies: number;
+  /** Nombres par personne ; 0 : selon le nombre de personnes. */
+  parPersonne: number;
+  /** Les manches se corsent : un nombre de plus, puis des nombres serrés. */
+  corse: boolean;
+  /** Un fil sans faute rend une pince perdue. */
+  regain: boolean;
+  reponses: 'libres' | 'mots';
+  /** `ensemble` : on écrit tous, puis on range. `tour` : chacun étend le sien à son tour. */
+  pose: 'ensemble' | 'tour';
+  temps: 'libre' | 'tranquille' | 'vif';
+  /** Familles et univers cochés ; vide : ceux de départ. */
+  sujets: string[];
 }
 
 export const OPTIONS_DEPART: Options = {
-  lignes: 2,
-  imposteurs: 1,
-  temps: 0,
-  encre: 'libre',
-  theme: false,
-  imposteurCommence: false,
-  complices: false,
-  derniereChance: true,
-  vote: 'secret',
-  apresVote: 'fin',
-  egalite: 'revote',
-  ordre: 'fixe',
-  niveaux: [1],
-  themes: [],
   manches: 3,
+  vies: 0,
+  parPersonne: 0,
+  corse: true,
+  regain: true,
+  reponses: 'libres',
+  pose: 'ensemble',
+  temps: 'libre',
+  sujets: [],
 };
-export const MANCHES_POSSIBLES = [1, 3, 5, 8, 0] as const;
+export const MANCHES_POSSIBLES = [1, 3, 5, 7] as const;
+export const VIES_POSSIBLES = [0, 1, 3, 5, 8] as const;
+/** Secondes pour écrire un exemple, le poser à son tour, et ranger ensemble. */
+export const DUREES = {
+  tranquille: { ecriture: 90, pose: 45, rangement: 180 },
+  vif: { ecriture: 40, pose: 20, rangement: 75 },
+} as const;
 
 export interface Joueur {
   id: number;
   nom: string;
-  /** De 0 à 11 : sa couleur et son signe. */
-  signe: number;
-  points: number;
-  /** A quitté la table. */
+  /** De 0 à 9 : son tissu. */
+  tissu: number;
   parti: boolean;
 }
-export interface Trait {
-  joueur: number;
-  /** Le tour de lignes, à partir de 1. */
-  tour: number;
-  points: number[];
+export interface Theme {
+  id: string;
+  titre: string;
+  /** À 1, puis à 100. */
+  bas: string;
+  haut: string;
+  /** Aucun rayon de mots ne va avec : les idées proposées viennent d'ailleurs. */
+  hasard?: true;
 }
-export interface MotTire {
-  mot: string;
-  theme: string;
+/** Ce qu'on tire pour une manche : un thème, et des mots de la réserve pour chaque vêtement. */
+export interface Sujet {
+  theme: Theme;
+  mains: string[][];
 }
-export interface Scrutin {
-  /** Qui a désigné qui. */
-  votes: { de: number; pour: number[] }[];
-  /** Les désignés de ce scrutin, dans l'ordre des voix. */
-  accuses: number[];
-  /** Parmi eux, les vrais traîtres. */
-  coupables: number[];
-  /** Ceux que l'égalité a sauvés, ou renvoyés à un second vote. */
-  egalite: number[];
-  suite: 'revote' | 'tour' | 'chance' | 'bilan';
-}
-export interface Chance {
-  joueur: number;
+export interface Vetement {
+  id: number;
+  de: number;
+  nombre: number;
+  /** `null` : pas encore écrit. Vide : le temps a manqué, le linge reste blanc. */
   texte: string | null;
-  juste: boolean;
+  mots: string[];
+  page: number;
 }
 export interface Bilan {
-  mot: string;
-  theme: string;
-  imposteurs: number[];
-  /** `table` : tous démasqués, aucun n'a trouvé le mot. */
-  gagnant: 'table' | 'traitres' | 'personne';
-  points: { joueur: number; gain: number }[];
+  /** Le linge du plus petit au plus grand nombre. */
+  ordre: number[];
+  /**
+   * Les vêtements à la mauvaise place, et à quel rang du fil on s'en aperçoit : c'est là
+   * que la pince saute.
+   */
+  fautes: { v: number; rang: number }[];
+  perdues: number;
+  regagnee: boolean;
 }
+export interface Souvenir {
+  theme: Theme;
+  /** Dans l'ordre où la table l'avait rangé. */
+  fil: { de: number; texte: string; nombre: number; faute: boolean }[];
+}
+export type Tirage = 'etale' | 'libre' | 'serre';
 export interface Manche {
   numero: number;
-  secret: MotTire;
-  imposteurs: number[];
+  theme: Theme;
+  tirage: Tirage;
+  /** Entre quoi et quoi sont tous les nombres ; se dit à voix haute quand c'est serré. */
+  bornes: [number, number];
   participants: number[];
-  lu: number[];
-  ordre: number[];
-  tour: number;
-  rang: number;
-  toursPrevus: number;
-  traits: Trait[];
-  scrutins: Scrutin[];
-  bulletins: { de: number; pour: number[] }[];
-  candidats: number[];
-  aDesigner: number;
-  /** Désignés avant un revote, déjà acquis. */
-  acquis: number[];
-  revote: boolean;
-  demasques: number[];
-  chances: Chance[];
+  linge: Vetement[];
+  /** Les vêtements étendus, de gauche à droite. */
+  fil: number[];
+  /** `pose: 'tour'` : les vêtements, dans l'ordre où on les étend. */
+  tour: number[];
+  /** Chaque accord vaut pour l'ordre du fil au moment où on l'a donné. */
+  accords: { id: number; fil: string }[];
+  /** Ceux que ce thème n'inspire pas. */
+  envies: number[];
   bilan: Bilan | null;
 }
 export interface Partie {
@@ -137,19 +132,25 @@ export interface Partie {
   options: Options;
   phase: Phase;
   manche: Manche;
-  /** Les mots déjà sortis ce soir. */
+  vies: number;
+  viesMax: number;
+  /** Les thèmes et les mots déjà sortis ce soir. */
   sortis: string[];
+  histoire: Souvenir[];
   rng: number;
 }
 
 export type Action =
-  | { t: 'lu' }
-  | { t: 'poser'; points: number[] }
-  | { t: 'voter'; pour: number[] }
-  | { t: 'deviner'; texte: string }
-  | { t: 'renoncer' }
-  /** La table accepte la réponse d'un traître que le jeu a refusée. */
-  | { t: 'accorder'; joueur: number };
+  | { t: 'ecrire'; v: number; texte: string }
+  /** D'autres mots de la réserve pour ce vêtement. */
+  | { t: 'autres'; v: number }
+  /** Pose le vêtement juste avant un autre ; `null` : au bout du fil. */
+  | { t: 'deplacer'; v: number; avant: number | null }
+  /** À son tour : le vêtement est bien là. */
+  | { t: 'poser' }
+  | { t: 'accord'; oui: boolean }
+  /** Ce thème ne m'inspire pas. */
+  | { t: 'envie'; oui: boolean };
 
 /** Une faute que le joueur peut lire. */
 export class ErreurCentom extends Error {}
@@ -157,323 +158,316 @@ const refuser = (message: string): never => {
   throw new ErreurCentom(message);
 };
 
-/** Le plus de traîtres qu'une table supporte : toujours strictement moins que les innocents. */
-export const imposteursMax = (joueurs: number): number => Math.max(1, Math.ceil(joueurs / 2) - 1);
-
 const dans = <T>(liste: readonly T[], v: unknown, defaut: T): T => (liste.includes(v as T) ? (v as T) : defaut);
 const oui = (v: unknown, defaut: boolean): boolean => (typeof v === 'boolean' ? v : defaut);
 
 /** Relit des réglages venus du stockage ou du réseau : tout ce qui est étrange reprend sa valeur de départ. */
-export function relireOptions(brut: unknown, estTheme: (id: string) => boolean = () => true): Options {
+export function relireOptions(brut: unknown, estSujet: (id: string) => boolean = () => true): Options {
   const o = (typeof brut === 'object' && brut !== null ? brut : {}) as Record<string, unknown>;
   const d = OPTIONS_DEPART;
-  const niveaux = Array.isArray(o.niveaux) ? ([1, 2, 3] as const).filter((n) => (o.niveaux as unknown[]).includes(n)) : [];
-  const themes = Array.isArray(o.themes) ? [...new Set(o.themes.filter((t): t is string => typeof t === 'string' && t.length < 60 && estTheme(t)))] : [];
+  const sujets = Array.isArray(o.sujets) ? [...new Set(o.sujets.filter((t): t is string => typeof t === 'string' && t.length < 50 && estSujet(t)))] : [];
   return {
-    lignes: dans([1, 2, 3, 4, 5], o.lignes, d.lignes),
-    imposteurs: dans<number | 'surprise'>([1, 2, 3, 4, 5, 'surprise'], o.imposteurs, d.imposteurs),
-    temps: dans([0, 15, 30, 60] as const, o.temps, d.temps),
-    encre: dans(['libre', 'moyenne', 'courte'] as const, o.encre, d.encre),
-    theme: oui(o.theme, d.theme),
-    imposteurCommence: oui(o.imposteurCommence, d.imposteurCommence),
-    complices: oui(o.complices, d.complices),
-    derniereChance: oui(o.derniereChance, d.derniereChance),
-    vote: dans(['secret', 'ouvert'] as const, o.vote, d.vote),
-    apresVote: dans(['fin', 'tour'] as const, o.apresVote, d.apresVote),
-    egalite: dans(['revote', 'personne'] as const, o.egalite, d.egalite),
-    ordre: dans(['fixe', 'tire'] as const, o.ordre, d.ordre),
-    niveaux: niveaux.length ? [...niveaux] : [...d.niveaux],
-    themes: themes.slice(0, 700),
     manches: dans(MANCHES_POSSIBLES as readonly number[], o.manches, d.manches),
+    vies: dans(VIES_POSSIBLES as readonly number[], o.vies, d.vies),
+    parPersonne: dans([0, 1, 2, 3, 4], o.parPersonne, d.parPersonne),
+    corse: oui(o.corse, d.corse),
+    regain: oui(o.regain, d.regain),
+    reponses: dans(['libres', 'mots'] as const, o.reponses, d.reponses),
+    pose: dans(['ensemble', 'tour'] as const, o.pose, d.pose),
+    temps: dans(['libre', 'tranquille', 'vif'] as const, o.temps, d.temps),
+    sujets: sujets.slice(0, 700),
   };
 }
 
-/** Ouvre une partie et distribue la première manche. */
-export function nouvellePartie(
-  joueurs: readonly { id: number; nom: string; signe: number }[],
-  options: Options,
-  secret: MotTire,
-  graine: number,
-  sortis: readonly string[] = [],
-): Partie {
+// ─── La difficulté : combien de nombres, et à quel point ils se ressemblent ──
+
+/** Le plus de nombres par personne sans dépasser un fil lisible. */
+export const parPersonneMax = (joueurs: number): number => Math.max(1, Math.min(PAR_PERSONNE_MAX, Math.floor(LINGE_MAX / Math.max(1, joueurs))));
+/** À peu de monde, plusieurs nombres chacun, pour qu'il y ait quelque chose à ranger. */
+const parPersonneDepart = (joueurs: number): number => (joueurs <= 2 ? 3 : joueurs <= 4 ? 2 : 1);
+
+export function programme(o: Options, joueurs: number, numero: number): { chacun: number; tirage: Tirage } {
+  const max = parPersonneMax(joueurs);
+  const base = Math.min(max, o.parPersonne || parPersonneDepart(joueurs));
+  if (!o.corse || o.manches === 1) return { chacun: base, tirage: 'libre' };
+  if (numero === 1) return { chacun: base, tirage: 'etale' };
+  const ou = Math.min(1, (numero - 1) / (o.manches - 1));
+  const finale = ou === 1;
+  // Une main plus fournie au milieu et à la fin ; une finale peut remplir tout le fil.
+  const enPlus = (finale || (ou >= 0.5 && ou < 0.75)) && joueurs * (base + 1) <= (finale ? LINGE_MAX : 10) && base < max;
+  const serre = finale || ou >= 0.75 || (ou > 0.34 && !enPlus);
+  return { chacun: base + (enPlus ? 1 : 0), tirage: serre ? 'serre' : 'libre' };
+}
+
+/**
+ * Les pinces de départ. Une table qui se comprend bien se trompe d'environ 0,027 × n² par
+ * manche pour n vêtements : on en donne un peu moins que ce qu'il faudrait pour tout rater.
+ */
+export function viesDepart(o: Options, joueurs: number): number {
+  if (o.vies) return o.vies;
+  let attendu = 0;
+  for (let i = 1; i <= o.manches; i++) attendu += 0.027 * (joueurs * programme(o, joueurs, i).chacun) ** 2;
+  return Math.max(2, Math.min(12, Math.round(attendu)));
+}
+
+/** Des nombres tous différents entre 1 et 100, rangés du plus petit au plus grand. */
+export function tirerNombres(h: Hasard, combien: number, tirage: Tirage): { nombres: number[]; bornes: [number, number] } {
+  const largeur = tirage === 'serre' ? Math.max(45, combien * 4) : 100;
+  const debut = tirage === 'serre' ? 1 + h.entier(101 - largeur) : 1;
+  const ecart = tirage === 'etale' ? Math.max(2, Math.floor(100 / (combien + 1) / 1.6)) : tirage === 'libre' ? 2 : 1;
+  const jeu = largeur - 1 - (combien - 1) * ecart;
+  const nombres = Array.from({ length: combien }, () => h.entier(jeu + 1))
+    .sort((a, b) => a - b)
+    .map((x, i) => debut + x + i * ecart);
+  return { nombres, bornes: [debut, debut + largeur - 1] };
+}
+
+/**
+ * Qui est à la mauvaise place ? On garde le plus grand nombre possible de vêtements déjà
+ * dans l'ordre, et les autres sont des fautes : un seul vêtement très mal placé coûte une
+ * pince, pas une par voisin. `rang` : l'endroit du fil où la faute saute aux yeux.
+ */
+export function juger(nombres: readonly number[]): { i: number; rang: number }[] {
+  const n = nombres.length;
+  /** La plus longue suite en ordre qui commence là. */
+  const suite = Array<number>(n).fill(1);
+  for (let i = n - 1; i >= 0; i--) for (let j = i + 1; j < n; j++) if (nombres[j]! > nombres[i]!) suite[i] = Math.max(suite[i]!, suite[j]! + 1);
+  const gardes: number[] = [];
+  let reste = Math.max(0, ...suite);
+  for (let i = 0; i < n && reste > 0; i++)
+    if (suite[i] === reste && (gardes.length === 0 || nombres[i]! > nombres[gardes.at(-1)!]!)) {
+      gardes.push(i);
+      reste -= 1;
+    }
+  const fautes: { i: number; rang: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    if (gardes.includes(i)) continue;
+    const avant = gardes.some((g) => g < i && nombres[g]! > nombres[i]!);
+    fautes.push({ i, rang: avant ? i : (gardes.find((g) => g > i && nombres[g]! < nombres[i]!) ?? i) });
+  }
+  return fautes;
+}
+
+// ─── Ouvrir, enchaîner ───────────────────────────────────────────────────────
+
+export type Arrivant = { id: number; nom: string; tissu: number };
+
+export function nouvellePartie(joueurs: readonly Arrivant[], options: Options, sujet: Sujet, graine: number, sortis: readonly string[] = []): Partie {
   const noms = joueurs.map((j) => nettoyer(j.nom, NOM_MAX));
   if (joueurs.length < JOUEURS_MIN) refuser(`Il faut être au moins ${JOUEURS_MIN}.`);
-  if (joueurs.length > JOUEURS_MAX) refuser(`La table a ${JOUEURS_MAX} places.`);
+  if (joueurs.length > JOUEURS_MAX) refuser(`On joue à ${JOUEURS_MAX} au plus.`);
   if (noms.some((n) => n === '')) refuser('Il manque un prénom.');
   const cles = noms.map(cleNom);
   const double = cles.findIndex((c, i) => cles.indexOf(c) !== i);
-  if (double >= 0) refuser(`Deux « ${noms[double]} » à la table : change un des deux prénoms.`);
+  if (double >= 0) refuser(`Il y a deux « ${noms[double]} » : change un des deux prénoms.`);
+  const vies = viesDepart(options, joueurs.length);
   const p: Partie = {
     version: 1,
-    joueurs: joueurs.map((j, i) => ({ id: j.id, nom: noms[i]!, signe: j.signe, points: 0, parti: false })),
+    joueurs: joueurs.map((j, i) => ({ id: j.id, nom: noms[i]!, tissu: j.tissu, parti: false })),
     options,
-    phase: 'distribution',
+    phase: 'ecriture',
     manche: null as unknown as Manche,
+    vies,
+    viesMax: vies,
     sortis: [...sortis],
+    histoire: [],
     rng: graine >>> 0,
   };
-  return distribuer(p, secret, 1);
+  return distribuer(p, sujet, 1);
 }
 
-/** La manche suivante, avec un nouveau mot. `arrivants` : ceux qui se sont assis entre-temps. */
-export function mancheSuivante(
-  avant: Partie,
-  secret: MotTire,
-  options: Options = avant.options,
-  arrivants: readonly { id: number; nom: string; signe: number }[] = [],
-): Partie {
+/** La manche suivante. `arrivants` : ceux qui sont entrés entre-temps. */
+export function mancheSuivante(avant: Partie, sujet: Sujet, arrivants: readonly Arrivant[] = []): Partie {
   if (avant.phase !== 'bilan') refuser('La manche n’est pas finie.');
+  if (derniere(avant)) refuser('C’était la dernière manche.');
   const p = structuredClone(avant);
-  p.joueurs = [...p.joueurs.filter((j) => !j.parti), ...arrivants.map((j) => ({ ...j, points: 0, parti: false }))].slice(0, JOUEURS_MAX);
-  p.options = options;
+  p.joueurs = [...p.joueurs.filter((j) => !j.parti), ...arrivants.map((j) => ({ ...j, parti: false }))].slice(0, JOUEURS_MAX);
   if (p.joueurs.length < JOUEURS_MIN) refuser(`Il faut être au moins ${JOUEURS_MIN}.`);
-  return distribuer(p, secret, p.manche.numero + 1);
+  return distribuer(p, sujet, p.manche.numero + 1);
 }
 
-function distribuer(p: Partie, secret: MotTire, numero: number): Partie {
+function distribuer(p: Partie, sujet: Sujet, numero: number): Partie {
   const h = new Hasard(p.rng);
   const ids = p.joueurs.map((j) => j.id);
-  const max = imposteursMax(ids.length);
-  const voulu = p.options.imposteurs;
-  const n = voulu === 'surprise' ? 1 + h.entier(max) : Math.min(voulu, max);
-  const imposteurs = h.melanger(ids).slice(0, n);
-  p.phase = 'distribution';
-  p.sortis.push(secret.mot);
+  const { chacun, tirage } = programme(p.options, ids.length, numero);
+  const { nombres, bornes } = tirerNombres(h, ids.length * chacun, tirage);
+  const pioche = h.melanger(nombres);
+  // La personne qui commence change à chaque manche.
+  const k = (numero - 1) % ids.length;
+  const ordre = [...ids.slice(k), ...ids.slice(0, k)];
+  const linge: Vetement[] = [];
+  for (let c = 0; c < chacun; c++) for (const de of ordre) linge.push({ id: linge.length, de, nombre: pioche[linge.length]!, texte: null, mots: [], page: 0 });
+  p.phase = 'ecriture';
   p.manche = {
     numero,
-    secret,
-    imposteurs,
+    theme: sujet.theme,
+    tirage,
+    bornes,
     participants: ids,
-    lu: [],
-    ordre: premierOrdre(p.options, ids, imposteurs, h),
-    tour: 1,
-    rang: 0,
-    toursPrevus: p.options.lignes,
-    traits: [],
-    scrutins: [],
-    bulletins: [],
-    candidats: [],
-    aDesigner: 0,
-    acquis: [],
-    revote: false,
-    demasques: [],
-    chances: [],
+    linge,
+    fil: [],
+    tour: p.options.pose === 'tour' ? linge.map((v) => v.id) : [],
+    accords: [],
+    envies: [],
     bilan: null,
   };
   p.rng = h.etat();
+  mettreSujet(p, sujet);
   return p;
 }
 
-/** Fixe : l'ordre de la table, à partir de quelqu'un au hasard. Le traître n'ouvre pas, sauf réglage. */
-function premierOrdre(o: Options, ids: number[], imposteurs: number[], h: Hasard): number[] {
-  const premier = h.choisir(o.imposteurCommence ? ids : ids.filter((i) => !imposteurs.includes(i)));
-  if (o.ordre === 'tire') return [premier, ...h.melanger(ids.filter((i) => i !== premier))];
-  const k = ids.indexOf(premier);
-  return [...ids.slice(k), ...ids.slice(0, k)];
+function mettreSujet(p: Partie, sujet: Sujet): void {
+  p.manche.theme = sujet.theme;
+  p.manche.envies = [];
+  p.manche.linge.forEach((v, i) => Object.assign(v, { texte: null, mots: sujet.mains[i] ?? [], page: 0 }));
+  p.sortis.push(sujet.theme.id);
 }
 
-const joueur = (p: Partie, id: number): Joueur => p.joueurs.find((j) => j.id === id) ?? refuser('Tu n’es pas à cette table.');
+/** Un autre thème, mêmes nombres. Seulement tant que rien n'est étendu. */
+export function changerSujet(avant: Partie, sujet: Sujet): Partie {
+  if (!peutChanger(avant)) refuser('Le linge est déjà étendu : on garde ce thème.');
+  const p = structuredClone(avant);
+  mettreSujet(p, sujet);
+  return p;
+}
+export const peutChanger = (p: { phase: Phase; manche: { fil: readonly number[] } }): boolean => p.phase === 'ecriture' && p.manche.fil.length === 0;
+
 const present = (p: Partie, id: number): boolean => p.joueurs.some((j) => j.id === id && !j.parti);
+/** Ceux qui jouent cette manche et sont encore là. */
+export const enJeu = (p: Partie): number[] => p.manche.participants.filter((id) => present(p, id));
+const vetement = (p: Partie, v: number): Vetement => p.manche.linge.find((x) => x.id === v) ?? refuser('Ce vêtement n’est plus là.');
+const cleFil = (m: Manche): string => m.fil.join(' ');
 
-/** Ceux qui jouent encore : ni partis, ni déjà démasqués. */
-export const enJeu = (p: Partie): number[] => p.manche.participants.filter((id) => present(p, id) && !p.manche.demasques.includes(id));
+/** À partir de combien d'envies on change de thème : la moitié de la table. */
+export const seuilEnvies = (p: Partie): number => Math.max(1, Math.ceil(enJeu(p).length / 2));
+export const veutChanger = (p: Partie): boolean => peutChanger(p) && p.manche.envies.filter((id) => present(p, id)).length >= seuilEnvies(p);
 
-/** Celui dont on attend un geste, s'il n'y en a qu'un. */
-export function aQui(p: Partie): number | null {
-  if (p.phase === 'dessin') return p.manche.ordre[p.manche.rang] ?? null;
-  if (p.phase === 'chance') return p.manche.chances.find((c) => c.texte === null)?.joueur ?? null;
-  return null;
+/** `pose: 'tour'` : le vêtement qu'on est en train d'écrire ou de poser. */
+export function courant(p: Partie): number | null {
+  if (p.phase === 'pose') return p.manche.fil.find((v) => v === p.manche.tour[0]) ?? null;
+  return p.phase === 'ecriture' ? (p.manche.tour[0] ?? null) : null;
 }
-/** Ceux qui n'ont pas encore lu, ou pas encore voté. */
+
+/** Ceux dont on attend quelque chose. */
 export function attendus(p: Partie): number[] {
-  if (p.phase === 'distribution') return enJeu(p).filter((id) => !p.manche.lu.includes(id));
-  if (p.phase === 'vote') return enJeu(p).filter((id) => !p.manche.bulletins.some((b) => b.de === id));
-  const q = aQui(p);
-  return q === null ? [] : [q];
+  const m = p.manche;
+  const c = courant(p);
+  if (c !== null) return [vetement(p, c).de];
+  if (p.phase === 'ecriture') return enJeu(p).filter((id) => m.linge.some((v) => v.de === id && v.texte === null));
+  if (p.phase === 'rangement') return enJeu(p).filter((id) => !m.accords.some((a) => a.id === id && a.fil === cleFil(m)));
+  return [];
 }
 
-/** Combien de personnes ce joueur doit désigner : jamais lui-même, donc parfois une de moins. */
-export const combienDesigner = (aDesigner: number, candidats: readonly number[], de: number): number =>
-  Math.min(aDesigner, candidats.filter((c) => c !== de).length);
+// ─── Jouer ───────────────────────────────────────────────────────────────────
 
 export function jouer(avant: Partie, id: number, action: Action): Partie {
   const p = structuredClone(avant);
   const m = p.manche;
-  joueur(p, id);
+  if (!enJeu(p).includes(id)) refuser('Tu joueras à la prochaine manche.');
   switch (action.t) {
-    case 'lu':
-      if (p.phase !== 'distribution') return p;
-      if (!m.lu.includes(id)) m.lu.push(id);
-      if (attendus(p).length === 0) commencerDessin(p);
-      return p;
-    case 'poser': {
-      if (p.phase !== 'dessin' || aQui(p) !== id) refuser('Ce n’est pas ton tour.');
-      const points = relireTrait(action.points, p.options.encre) ?? refuser('Ta ligne est trop courte. Trace-la d’un seul geste.');
-      m.traits.push({ joueur: id, tour: m.tour, points });
-      avancer(p);
+    case 'ecrire': {
+      const v = aMoi(p, id, action.v);
+      const texte = nettoyer(action.texte, EXEMPLE_MAX);
+      if (texte === '') refuser('Donne un exemple.');
+      if (p.options.reponses === 'mots' ? !v.mots.includes(texte) : ditUnNombre(texte)) refuser(p.options.reponses === 'mots' ? 'Choisis un des mots proposés.' : 'Pas de chiffre ni de nombre : c’est la seule règle.');
+      v.texte = texte;
+      m.envies = m.envies.filter((x) => x !== id);
+      etendre(p, v);
       return p;
     }
-    case 'voter': {
-      if (p.phase !== 'vote' || !enJeu(p).includes(id)) refuser('Ce n’est pas le moment de voter.');
-      if (m.bulletins.some((b) => b.de === id)) refuser('Tu as déjà voté.');
-      const pour = [...new Set(action.pour)];
-      const n = combienDesigner(m.aDesigner, m.candidats, id);
-      if (pour.includes(id)) refuser('Pas toi-même !');
-      if (pour.some((c) => !m.candidats.includes(c))) refuser('Cette personne n’est pas en cause.');
-      if (pour.length !== n) refuser(n === 1 ? 'Désigne une personne.' : `Désigne ${n} personnes.`);
-      m.bulletins.push({ de: id, pour });
-      if (attendus(p).length === 0) depouiller(p);
+    case 'autres': {
+      const v = aMoi(p, id, action.v);
+      v.page = (v.page + 1) % Math.max(1, Math.ceil(v.mots.length / MOTS_PAR_PAGE));
       return p;
     }
-    case 'deviner':
-    case 'renoncer': {
-      if (p.phase !== 'chance' || aQui(p) !== id) refuser('Ce n’est pas à toi de deviner.');
-      const c = m.chances.find((x) => x.joueur === id)!;
-      c.texte = action.t === 'deviner' ? nettoyer(action.texte, TENTATIVE_MAX) : '';
-      if (action.t === 'deviner' && c.texte === '') refuser('Écris un mot.');
-      c.juste = c.texte !== '' && memeMot(c.texte, m.secret.mot);
-      // Un seul bon mot suffit : les autres traîtres n'ont plus rien à prouver.
-      if (c.juste) m.chances = m.chances.filter((x) => x.texte !== null);
-      if (aQui(p) === null) conclure(p);
+    case 'deplacer': {
+      if (p.phase !== 'rangement' && !(p.phase === 'pose' && courant(p) === action.v && vetement(p, action.v).de === id)) refuser('Ce n’est pas le moment de déplacer ce linge.');
+      if (!m.fil.includes(action.v)) refuser('Ce vêtement n’est plus là.');
+      m.fil = placer(m.fil, action.v, action.avant);
       return p;
     }
-    case 'accorder': {
-      const c = m.chances.find((x) => x.joueur === action.joueur);
-      if (p.phase !== 'bilan' || !c || !c.texte || c.juste) return refuser('Il n’y a rien à accorder.');
-      c.juste = true;
-      for (const g of m.bilan!.points) joueur(p, g.joueur).points -= g.gain;
-      conclure(p);
+    case 'poser':
+      if (p.phase !== 'pose' || !attendus(p).includes(id)) refuser('Ce n’est pas ton tour.');
+      suivant(p);
+      return p;
+    case 'accord': {
+      if (p.phase !== 'rangement') return p;
+      m.accords = m.accords.filter((a) => a.id !== id);
+      if (action.oui) m.accords.push({ id, fil: cleFil(m) });
+      if (attendus(p).length === 0) retourner(p);
       return p;
     }
+    case 'envie':
+      if (!peutChanger(p)) refuser('Le linge est déjà étendu : on garde ce thème.');
+      m.envies = m.envies.filter((x) => x !== id);
+      if (action.oui) m.envies.push(id);
+      return p;
   }
 }
 
-function commencerDessin(p: Partie): void {
-  p.phase = 'dessin';
-  sauterAbsents(p);
+function aMoi(p: Partie, id: number, v: number): Vetement {
+  const x = vetement(p, v);
+  if (p.phase !== 'ecriture' || x.de !== id) refuser('Ce n’est pas ton linge.');
+  const c = courant(p);
+  if (c !== null && c !== v) refuser('Ce n’est pas encore ton tour.');
+  return x;
 }
 
-/** Passe à la personne suivante ; au bout du tour, on recommence ou on vote. */
-function avancer(p: Partie): void {
-  p.manche.rang += 1;
-  sauterAbsents(p);
+/** Le fil, une fois `v` posé juste avant `avant` (au bout si `avant` n'y est pas). */
+export function placer(fil: readonly number[], v: number, avant: number | null): number[] {
+  const l = fil.filter((x) => x !== v);
+  const i = avant === null || avant === v ? -1 : l.indexOf(avant);
+  // « Avant lui-même » : on ne bouge pas.
+  if (avant === v) return [...fil];
+  l.splice(i < 0 ? l.length : i, 0, v);
+  return l;
 }
-function sauterAbsents(p: Partie): void {
+
+/** Un vêtement vient d'être écrit : on l'étend, ou on attend que tout le monde ait fini. */
+function etendre(p: Partie, v: Vetement): void {
   const m = p.manche;
-  const la = enJeu(p);
-  for (;;) {
-    while (m.rang < m.ordre.length && !la.includes(m.ordre[m.rang]!)) m.rang += 1;
-    if (m.rang < m.ordre.length) return;
-    if (m.tour >= m.toursPrevus) return ouvrirVote(p);
-    nouveauTour(p);
-  }
+  if (m.tour.length > 0) {
+    m.fil.push(v.id);
+    // Le premier vêtement n'a pas à choisir sa place, un linge blanc non plus.
+    if (m.fil.length > 1 && v.texte !== '') p.phase = 'pose';
+    else suivant(p);
+  } else if (attendus(p).length === 0) toutEtendre(p);
 }
-function nouveauTour(p: Partie): void {
-  const m = p.manche;
-  m.tour += 1;
-  m.rang = 0;
-  if (p.options.ordre === 'tire') {
-    const h = new Hasard(p.rng);
-    m.ordre = h.melanger(m.ordre);
-    p.rng = h.etat();
-  }
+function suivant(p: Partie): void {
+  p.manche.tour.shift();
+  p.phase = 'ecriture';
+  if (p.manche.tour.length === 0) ranger(p);
 }
-
-function ouvrirVote(p: Partie): void {
-  const m = p.manche;
-  p.phase = 'vote';
-  const blanchis = m.scrutins.flatMap((s) => s.accuses);
-  m.candidats = enJeu(p).filter((id) => !blanchis.includes(id));
-  m.aDesigner = m.imposteurs.length - m.demasques.length;
-  m.bulletins = [];
-  m.acquis = [];
-  m.revote = false;
+function toutEtendre(p: Partie): void {
+  const h = new Hasard(p.rng);
+  // Au hasard : l'ordre des réponses ne raconte rien.
+  p.manche.fil = h.melanger(p.manche.linge.map((v) => v.id));
+  p.rng = h.etat();
+  ranger(p);
+}
+function ranger(p: Partie): void {
+  p.phase = 'rangement';
+  p.manche.accords = [];
+  if (p.manche.fil.length < 2) retourner(p);
 }
 
-/** Les voix de chacun, du plus désigné au moins désigné. */
-export function compter(votes: readonly { pour: readonly number[] }[], candidats: readonly number[]): { joueur: number; voix: number }[] {
-  return candidats
-    .map((joueur) => ({ joueur, voix: votes.filter((v) => v.pour.includes(joueur)).length }))
-    .sort((a, b) => b.voix - a.voix);
-}
-
-function depouiller(p: Partie): void {
+/** Tout le monde est d'accord : on retourne les étiquettes et on compte les pinces. */
+function retourner(p: Partie): void {
   const m = p.manche;
-  const comptes = compter(m.bulletins, m.candidats).filter((c) => c.voix > 0);
-  const nouveaux: number[] = [];
-  let egalite: number[] = [];
-  let places = m.aDesigner;
-  while (places > 0 && comptes.length > 0) {
-    const groupe = comptes.filter((c) => c.voix === comptes[0]!.voix).map((c) => c.joueur);
-    if (groupe.length > places) {
-      egalite = groupe;
-      break;
-    }
-    nouveaux.push(...groupe);
-    comptes.splice(0, groupe.length);
-    places -= groupe.length;
-  }
-  const accuses = [...m.acquis, ...nouveaux];
-  const scrutin: Scrutin = { votes: m.bulletins, accuses, coupables: [], egalite, suite: 'bilan' };
-  m.scrutins.push(scrutin);
-  m.bulletins = [];
-  if (egalite.length > 0 && !m.revote && p.options.egalite === 'revote') {
-    // On ne dit pas encore si les premiers désignés sont coupables : le second vote en dépendrait.
-    scrutin.suite = 'revote';
-    scrutin.accuses = [];
-    m.acquis = accuses;
-    m.candidats = egalite;
-    m.aDesigner = places;
-    m.revote = true;
-    return;
-  }
-  scrutin.coupables = accuses.filter((id) => m.imposteurs.includes(id));
-  m.demasques.push(...scrutin.coupables);
-  const encore = m.demasques.length < m.imposteurs.length;
-  const dejaProlonge = m.toursPrevus > p.options.lignes;
-  if (encore && p.options.apresVote === 'tour' && !dejaProlonge && enJeu(p).length >= JOUEURS_MIN) {
-    scrutin.suite = 'tour';
-    m.toursPrevus += 1;
-    p.phase = 'dessin';
-    nouveauTour(p);
-    sauterAbsents(p);
-    return;
-  }
-  const tentent = p.options.derniereChance ? m.demasques.filter((id) => present(p, id)) : [];
-  if (tentent.length > 0) {
-    scrutin.suite = 'chance';
-    m.chances = tentent.map((j) => ({ joueur: j, texte: null, juste: false }));
-    p.phase = 'chance';
-    return;
-  }
-  conclure(p);
-}
-
-/**
- * Les points. Innocent : 1 par traître désigné, et 1 de plus si la table gagne.
- * Traître : 3 s'il n'est pas démasqué, 2 s'il l'est mais qu'il trouve le mot.
- */
-function conclure(p: Partie): void {
-  const m = p.manche;
-  const trouve = m.chances.some((c) => c.juste);
-  const gagnant = m.demasques.length === m.imposteurs.length && !trouve ? 'table' : 'traitres';
-  const designes = (id: number) => new Set(m.scrutins.flatMap((s) => s.votes.filter((v) => v.de === id).flatMap((v) => v.pour)));
-  const points = m.participants.filter((id) => present(p, id)).map((id) => {
-    if (m.imposteurs.includes(id)) {
-      const gain = !m.demasques.includes(id) ? 3 : m.chances.some((c) => c.joueur === id && c.juste) ? 2 : 0;
-      return { joueur: id, gain };
-    }
-    const d = designes(id);
-    return { joueur: id, gain: m.imposteurs.filter((i) => d.has(i)).length + (gagnant === 'table' ? 1 : 0) };
-  });
-  for (const g of points) joueur(p, g.joueur).points += g.gain;
-  m.bilan = { ...m.secret, imposteurs: m.imposteurs, gagnant, points };
+  const fil = m.fil.map((v) => vetement(p, v));
+  const fautes = juger(fil.map((v) => v.nombre)).map(({ i, rang }) => ({ v: m.fil[i]!, rang }));
+  const perdues = Math.min(p.vies, fautes.length);
+  const regagnee = p.options.regain && fautes.length === 0 && fil.length > 1 && p.vies < p.viesMax;
+  p.vies += regagnee ? 1 : -perdues;
+  m.bilan = { ordre: [...fil].sort((a, b) => a.nombre - b.nombre).map((v) => v.id), fautes, perdues, regagnee };
+  p.histoire.push({ theme: m.theme, fil: fil.map((v) => ({ de: v.de, texte: v.texte ?? '', nombre: v.nombre, faute: fautes.some((f) => f.v === v.id) })) });
+  // Un mot joué ne revient pas dans la soirée.
+  p.sortis.push(...fil.map((v) => v.texte ?? '').filter(Boolean));
   p.phase = 'bilan';
 }
 
-/** Est-ce la dernière manche prévue ? */
-export const derniere = (p: { options: Options; manche: { numero: number } }): boolean =>
-  p.options.manches > 0 && p.manche.numero >= p.options.manches;
+/** Plus de pinces, ou dernière manche prévue. */
+export const derniere = (p: { options: Options; vies: number; manche: { numero: number } }): boolean => p.vies <= 0 || p.manche.numero >= p.options.manches;
 
 /** Après le dernier bilan, ou quand on décide de s'arrêter. */
 export function terminer(avant: Partie): Partie {
@@ -482,142 +476,135 @@ export function terminer(avant: Partie): Partie {
 }
 
 /**
- * Le geste attendu ne viendra pas (temps écoulé, personne absente) : on fait sans. Au dessin,
- * `points` est le trait en cours : posé s'il vaut quelque chose, sinon la personne passe son tour.
+ * Le geste attendu ne viendra pas. Temps écoulé : le linge reste blanc sur le fil, à placer
+ * au jugé. Personne absente : son linge non écrit est retiré, la table n'a pas à en payer le prix.
  */
-export function forcer(avant: Partie, id: number, points: number[] | null = null): Partie {
+export function forcer(avant: Partie, id: number, absent = false): Partie {
   if (!attendus(avant).includes(id)) return avant;
-  switch (avant.phase) {
-    case 'distribution':
-      return jouer(avant, id, { t: 'lu' });
-    case 'dessin': {
-      const trait = points && relireTrait(points, avant.options.encre);
-      if (trait) return jouer(avant, id, { t: 'poser', points: trait });
-      const p = structuredClone(avant);
-      avancer(p);
-      return p;
+  if (avant.phase === 'pose') return jouer(avant, id, { t: 'poser' });
+  if (avant.phase === 'rangement') return jouer(avant, id, { t: 'accord', oui: true });
+  const p = structuredClone(avant);
+  const c = courant(p);
+  const vides = p.manche.linge.filter((v) => v.de === id && v.texte === null && (c === null || v.id === c));
+  if (absent) retirerLinge(p, vides.map((v) => v.id));
+  else
+    for (const v of vides) {
+      v.texte = '';
+      etendre(p, v);
     }
-    case 'vote': {
-      const p = structuredClone(avant);
-      p.manche.bulletins.push({ de: id, pour: [] });
-      if (attendus(p).length === 0) depouiller(p);
-      return p;
-    }
-    case 'chance':
-      return jouer(avant, id, { t: 'renoncer' });
-    default:
-      return avant;
-  }
+  return p;
 }
 
-/** Quelqu'un quitte la table pour de bon. Sans traître, ou à moins de trois, la manche s'arrête. */
+function retirerLinge(p: Partie, ids: readonly number[]): void {
+  const m = p.manche;
+  const enMain = courant(p);
+  m.linge = m.linge.filter((v) => !ids.includes(v.id));
+  m.fil = m.fil.filter((v) => !ids.includes(v));
+  if (m.tour.length > 0) {
+    m.tour = m.tour.filter((v) => !ids.includes(v));
+    if (p.phase === 'pose' && enMain !== null && ids.includes(enMain)) p.phase = 'ecriture';
+    if (m.tour.length === 0) ranger(p);
+  } else if (p.phase === 'ecriture' && attendus(p).length === 0) toutEtendre(p);
+  else if (p.phase === 'rangement' && m.fil.length < 2) retourner(p);
+}
+
+/** Quelqu'un s'en va pour de bon, avec son linge. Seul, on ne joue plus. */
 export function quitter(avant: Partie, id: number): Partie {
   const p = structuredClone(avant);
   const j = p.joueurs.find((x) => x.id === id);
   if (!j || j.parti) return avant;
-  const m = p.manche;
-  const attendu = attendus(p).includes(id);
   j.parti = true;
-  if (p.phase === 'bilan' || p.phase === 'fin') return p;
-  if (!m.participants.includes(id)) return p;
-  if ((m.imposteurs.includes(id) && !m.demasques.includes(id)) || m.participants.filter((x) => present(p, x)).length < JOUEURS_MIN) {
-    m.bilan = { ...m.secret, imposteurs: m.imposteurs, gagnant: 'personne', points: [] };
-    m.chances = m.chances.filter((c) => c.texte !== null);
-    p.phase = 'bilan';
+  if (p.phase === 'fin') return p;
+  if (p.joueurs.filter((x) => !x.parti).length < JOUEURS_MIN) {
+    p.phase = 'fin';
     return p;
   }
-  m.candidats = m.candidats.filter((x) => x !== id);
-  if (p.phase === 'distribution' && attendus(p).length === 0) commencerDessin(p);
-  else if (p.phase === 'dessin' && attendu) sauterAbsents(p);
-  else if (p.phase === 'vote') {
-    m.bulletins = m.bulletins.map((b) => ({ ...b, pour: b.pour.filter((x) => x !== id) }));
-    if (attendus(p).length === 0) depouiller(p);
-  } else if (p.phase === 'chance' && attendu) {
-    m.chances = m.chances.filter((c) => c.joueur !== id);
-    if (aQui(p) === null) conclure(p);
-  }
+  if (p.phase === 'bilan' || !p.manche.participants.includes(id)) return p;
+  p.manche.envies = p.manche.envies.filter((x) => x !== id);
+  retirerLinge(p, p.manche.linge.filter((v) => v.de === id).map((v) => v.id));
+  if ((p.phase as Phase) === 'rangement' && attendus(p).length === 0) retourner(p);
   return p;
 }
 
 // ─── Ce que chacun a le droit de voir ────────────────────────────────────────
 
+export interface LingeVu {
+  id: number;
+  de: number;
+  ecrit: boolean;
+  /** `null` tant qu'il n'est pas étendu. */
+  texte: string | null;
+  /** `null` tant qu'on n'a pas retourné les étiquettes. */
+  nombre: number | null;
+}
+export interface MonLinge {
+  id: number;
+  nombre: number;
+  texte: string | null;
+  mots: string[];
+  /** D'autres mots attendent. */
+  autres: boolean;
+}
 export interface VuePartie {
   phase: Phase;
   joueurs: Joueur[];
   options: Options;
   manche: number;
   derniere: boolean;
+  theme: Theme;
+  tirage: Tirage;
+  bornes: [number, number];
+  vies: number;
+  viesMax: number;
   participants: number[];
-  /** Ordre du tour en cours. */
-  ordre: number[];
-  rang: number;
-  tour: number;
-  toursPrevus: number;
-  traits: Trait[];
-  aQui: number | null;
+  linge: LingeVu[];
+  fil: number[];
+  /** Le vêtement en cours, quand on étend chacun son tour. */
+  courant: number | null;
+  /** Ce qu'il reste à étendre, chacun son tour. */
+  tour: number[];
   attendus: number[];
-  /** `null` tant que le nombre est une surprise. */
-  nbImposteurs: number | null;
-  scrutins: Scrutin[];
-  candidats: number[];
-  aDesigner: number;
-  revote: boolean;
-  demasques: number[];
-  /** Les votes déjà posés, seulement à main levée. */
-  bulletins: { de: number; pour: number[] }[];
-  chances: Chance[];
+  envies: number[];
+  seuil: number;
   bilan: Bilan | null;
-  /** Mon addition. `null` : je regarde sans jouer. */
-  moi: { id: number; traitre: boolean; mot: string | null; theme: string | null; complices: number[] } | null;
+  /** Rien qu'à la fin de la partie. */
+  histoire: Souvenir[];
+  /** `null` : je regarde sans jouer. */
+  moi: { id: number; linge: MonLinge[] } | null;
 }
 
 export function vuePour(p: Partie, id: number | null): VuePartie {
   const m = p.manche;
-  const fini = p.phase === 'bilan' || p.phase === 'fin';
-  const traitre = id !== null && m.imposteurs.includes(id);
+  const fini = m.bilan !== null;
   const joue = id !== null && m.participants.includes(id);
-  // Avec « surprise », le nombre se découvre au moment de voter.
-  const nombreConnu = p.options.imposteurs !== 'surprise' || p.phase === 'vote' || m.scrutins.length > 0 || fini;
   return structuredClone({
     phase: p.phase,
     joueurs: p.joueurs,
     options: p.options,
     manche: m.numero,
     derniere: derniere(p),
+    theme: m.theme,
+    tirage: m.tirage,
+    bornes: m.bornes,
+    vies: p.vies,
+    viesMax: p.viesMax,
     participants: m.participants,
-    ordre: m.ordre,
-    rang: m.rang,
+    linge: m.linge.map((v) => ({ id: v.id, de: v.de, ecrit: v.texte !== null, texte: fini || m.fil.includes(v.id) ? v.texte : null, nombre: fini ? v.nombre : null })),
+    fil: m.fil,
+    courant: courant(p),
     tour: m.tour,
-    toursPrevus: m.toursPrevus,
-    traits: m.traits,
-    aQui: aQui(p),
     attendus: attendus(p),
-    nbImposteurs: nombreConnu ? m.imposteurs.length : null,
-    // Le détail d'un vote secret ne sort qu'à la fin de la manche ; un revote ne dit rien des désignés.
-    scrutins: fini || p.options.vote === 'ouvert' ? m.scrutins : m.scrutins.map((s) => ({ ...s, votes: anonymes(s) })),
-    candidats: m.candidats,
-    aDesigner: m.aDesigner,
-    revote: m.revote,
-    demasques: m.demasques,
-    bulletins: p.options.vote === 'ouvert' ? m.bulletins : [],
-    // Une tentative ratée ne se montre qu'à la fin : elle aiderait le traître suivant.
-    chances: fini ? m.chances : m.chances.map((c) => (c.joueur === id ? c : { ...c, texte: c.texte === null ? null : '' })),
+    envies: m.envies,
+    seuil: seuilEnvies(p),
     bilan: m.bilan,
+    histoire: p.phase === 'fin' ? p.histoire : [],
     moi: joue
       ? {
           id,
-          traitre,
-          mot: traitre && !fini ? null : m.secret.mot,
-          theme: traitre && !fini && !p.options.theme ? null : m.secret.theme,
-          complices: traitre && p.options.complices ? m.imposteurs.filter((i) => i !== id) : [],
+          linge: m.linge
+            .filter((v) => v.de === id)
+            .map((v) => ({ id: v.id, nombre: v.nombre, texte: v.texte, mots: v.mots.slice(v.page * MOTS_PAR_PAGE, (v.page + 1) * MOTS_PAR_PAGE), autres: v.mots.length > MOTS_PAR_PAGE })),
         }
       : null,
   });
 }
-
-/** Les voix d'un vote secret, sans dire de qui : une entrée par voix, `de` à -1. */
-const anonymes = (s: Scrutin): Scrutin['votes'] =>
-  s.votes
-    .flatMap((v) => v.pour)
-    .sort((a, b) => a - b)
-    .map((c) => ({ de: -1, pour: [c] }));

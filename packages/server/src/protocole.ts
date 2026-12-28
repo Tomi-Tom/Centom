@@ -1,16 +1,14 @@
 /**
- * Ce qui passe sur le fil entre un appareil et le salon. L'appareil envoie des intentions,
- * le salon répond par une vue déjà filtrée. Les traits voyagent à part : posés, une seule
- * fois chacun ; en cours, par petits bouts, pour qu'on les voie se dessiner en direct.
+ * Ce qui passe entre un appareil et le salon. L'appareil envoie des intentions, le salon
+ * répond par une vue déjà filtrée. Quand on range, chaque vêtement a une seule main à la
+ * fois : on l'attrape (`prendre`), il suit (`jouer` / `deplacer`), on le lâche.
  */
-import type { Action, Options, Trait, VuePartie } from '@centom/engine';
+import type { Action, Options, VuePartie } from '@centom/engine';
 
 export const VERSION_PROTOCOLE = 1;
 export const CHEMIN_CANAL = '/ws';
-/** La liste complète des thèmes cochés est le plus gros message honnête. */
+/** La liste complète des sujets cochés est le plus gros message honnête. */
 export const TAILLE_MESSAGE_MAX = 14_000;
-/** Nombres (x, y, x, y…) par envoi de trait. */
-export const MORCEAU_MAX = 80;
 
 /** 24 lettres : ni I ni O, qu'on confond avec 1 et 0 à voix haute. */
 const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -30,28 +28,31 @@ export function normaliserCode(brut: string): string | null {
 
 export type MessageClient =
   | { t: 'entrer'; nom?: string; jeton?: string; v?: number }
-  /** Celui qui tient la table : réglages, départ de la manche, fin de partie. */
+  /** Celui qui mène : réglages, départ de la manche, fin de partie. */
   | { t: 'options'; options: Options }
   | { t: 'commencer' }
   | { t: 'terminer' }
   /** Ne plus attendre ceux qu'on attend. */
   | { t: 'passer' }
   | { t: 'expulser'; id: number }
-  | { t: 'signe'; signe: number }
-  | { t: 'jouer'; action: Exclude<Action, { t: 'poser' }> }
-  /** Un bout du trait en cours. `debut` : on repart d'une ligne neuve. */
-  | { t: 'trace'; p: number[]; debut?: boolean }
-  | { t: 'effacer' }
-  /** `n` : le nombre de points tracés, pour vérifier que rien ne s'est perdu. */
-  | { t: 'poser'; n: number }
+  | { t: 'tissu'; tissu: number }
+  | { t: 'jouer'; action: Action }
+  /** J'attrape ce vêtement : tant que je le tiens, personne d'autre ne le bouge. */
+  | { t: 'prendre'; v: number }
+  | { t: 'lacher' }
   | { t: 'partir' }
   | { t: 'ping' };
 
 export interface MembreVue {
   id: number;
   nom: string;
-  signe: number;
+  tissu: number;
   connecte: boolean;
+}
+/** Qui tient quel vêtement, en ce moment. */
+export interface Tenue {
+  v: number;
+  de: number;
 }
 
 export interface VueSalon {
@@ -60,24 +61,19 @@ export interface VueSalon {
   hote: number;
   membres: MembreVue[];
   options: Options;
-  /** Ses `traits` sont vides : ils arrivent par `dessin` et `pose`. */
   partie: VuePartie | null;
-  /** Millisecondes qui restent pour tracer. */
+  tenues: Tenue[];
+  /** Millisecondes qui restent pour cette étape. */
   reste: number | null;
   /** Ça fait longtemps qu'on attend quelqu'un : on peut passer. */
   peutPasser: boolean;
 }
 
-export type CodeErreurSalon = 'salon-inconnu' | 'salon-plein' | 'jeton-inconnu' | 'nom' | 'pas-assis' | 'message' | 'debit' | 'version' | 'trait' | 'moteur';
+export type CodeErreurSalon = 'salon-inconnu' | 'salon-plein' | 'jeton-inconnu' | 'nom' | 'pas-assis' | 'message' | 'debit' | 'version' | 'tenu' | 'moteur';
 
 export type MessageServeur =
   | { t: 'bienvenue'; code: string; jeton: string }
   | { t: 'etat'; vue: VueSalon }
-  /** Tout le dessin : à l'arrivée, et au début de chaque manche. */
-  | { t: 'dessin'; traits: Trait[] }
-  | { t: 'pose'; trait: Trait }
-  | { t: 'vif'; de: number; p: number[]; debut?: boolean }
-  | { t: 'vif-efface' }
   | { t: 'erreur'; message: string; code?: CodeErreurSalon }
   | { t: 'adieu'; raison: 'expulse' | 'parti' | 'remplace' | 'ferme' }
   | { t: 'pong' };

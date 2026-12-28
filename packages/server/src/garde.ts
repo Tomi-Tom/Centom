@@ -2,7 +2,7 @@
  * La garde à l'entrée de chaque connexion : taille des messages et débit.
  * Partagée par le serveur Node et le Worker.
  *
- * Pendant qu’on dessine, un appareil honnête envoie une vingtaine de bouts de trait par seconde ; on tolère des
+ * Quand on range, un appareil honnête envoie quelques déplacements par seconde ; on tolère des
  * rafales (soixante d’un coup, puis trente par seconde). Au-delà, les messages sont
  * ignorés avec un avertissement ; une connexion qui insiste est fermée.
  */
