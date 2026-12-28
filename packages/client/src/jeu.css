@@ -284,6 +284,10 @@
   box-shadow: 0 1.5px 0 rgb(19 60 92 / 0.35);
   font: 700 14px/17px var(--etroit);
 }
+.linge-nom[data-grand] {
+  font-size: 16px;
+  line-height: 18px;
+}
 html[data-forme='table'] .linge-nom {
   top: -5px;
   padding: 0 9px 2px;

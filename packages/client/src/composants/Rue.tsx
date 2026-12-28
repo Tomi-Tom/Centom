@@ -117,7 +117,7 @@ const COIFFES = [
   'M21 58 a14 14 0 0 1 28 0 q-6 -7 -14 -7 t-14 7 z M35 45 a5.5 5.5 0 1 1 .1 0 z',
   'M20 72 V58 a15 15 0 0 1 30 0 V72 h-6 V58 h-18 V72 z',
   'M21 57 q-3 -7 4 -9 q2 -6 9 -4 q8 -3 11 4 q6 3 4 9 q-6 -5 -14 -5 t-14 5 z',
-  'M19 56 h33 q4 0 4 3 h-9 v-3 a13 13 0 0 0 -26 0 z M22 55 a13 12 0 0 1 26 0 z',
+  'M21.5 58 V56 a13.5 13.5 0 0 1 27 0 h6 q3 3 -1 3 H21.5 z',
 ] as const;
 
 /** Une vraie pièce, éclairée, et quelqu'un dedans qui porte son tissu. Chaque maison a la sienne. */

@@ -788,6 +788,10 @@ html[data-forme='table'] .demo .bout b {
   html[data-forme='table'] .accueil main:has(.reprise, .erreur) .demo {
     display: none;
   }
+  html[data-forme='table'] .accueil main:has(.reprise, .erreur) .enseigne {
+    width: min(86%, 94vh);
+    margin-block: auto;
+  }
 }
 html[data-forme='table'] .accueil .menu-accueil {
   gap: 0.6rem;

@@ -151,7 +151,7 @@ export interface LingeProps {
 export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tombe = false, mini, nom, coupe, children }: LingeProps) {
   let c = coupe ?? coupeDe(id, w, h);
   // Le prénom se lit toujours en entier entre les deux pinces : sinon, un autre patron.
-  if (nom && !coupe && (c === 'tee' || c === 'debardeur') && large(nom) * (mini + 1) + 26 > w * (c === 'tee' ? 0.52 : 0.47)) c = 'torchon';
+  if (nom && !coupe && (c === 'tee' || c === 'debardeur') && large(nom) * 16 + 26 > w * (c === 'tee' ? 0.52 : 0.47)) c = 'torchon';
   const p = patron(c, w, h);
   const s = tissu(t);
   const cle = `l${useId().replace(/\W/g, '')}`;
@@ -218,7 +218,7 @@ export function Linge({ id, t, w, h, texte, nombre = null, retourne = false, tom
         <Pince x={w * p.pinces[1]} k={Math.max(1, w / 260)} saute={tombe} />
       </svg>
       {/* À qui il est : un bout de coton pincé sur le fil, au même endroit sur chaque vêtement et des deux côtés. */}
-      {nom && <span className="linge-nom">{nom}</span>}
+      {nom && <span className="linge-nom" data-grand={!bas || undefined}>{nom}</span>}
     </span>
   );
 }
